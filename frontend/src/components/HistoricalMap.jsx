@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from "react";
 import { MapContainer, TileLayer, Marker, Popup, Polygon, Polyline, CircleMarker, Tooltip, GeoJSON, useMap, useMapEvents } from "react-leaflet";
 import { ancientTradeRoutes } from "../data/mapLayersData";
 import { getEffectiveDivision, getActiveCapitalByYear } from "../data/administrativeHistory";
+import { historicalCities, getCityStateByYear } from "../data/historicalPlaceNames";
 
 const SOUTH_ASIA_BOUNDS = [
   [5.0, 66.0],
@@ -57,6 +58,8 @@ export default function HistoricalMap({
 }) {
   const [bdGeoJson, setBdGeoJson] = useState(null);
   const [layers, setLayers] = useState({
+    historicalNames: true,
+    showModernComparison: true,
     divisions: true,
     mainCapital: true,
     janapadaCapitals: true,
@@ -74,11 +77,14 @@ export default function HistoricalMap({
     setLayers((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
-  // নির্দিষ্ট সালে সক্রিয় প্রধান রাজধানী
   const activeCapital = useMemo(() => getActiveCapitalByYear(activeYear), [activeYear]);
-
-  // ১৮২৯ সাল বা তার পরে প্রশাসনিক বিভাগ প্রযোজ্য
   const isModernAdminEra = activeYear >= 1829;
+
+  // নির্দিষ্ট সালে শহরগুলোর তৎকালীন নাম বের করা
+  const activeCities = useMemo(
+    () => historicalCities.map((city) => getCityStateByYear(city, activeYear)),
+    [activeYear]
+  );
 
   return (
     <main style={{ flex: 1, position: "relative", cursor: pickFromMap ? "crosshair" : "grab" }}>
@@ -97,12 +103,32 @@ export default function HistoricalMap({
           boxShadow: "var(--shadow)",
           color: "var(--text-h)",
           fontSize: "12px",
-          minWidth: "225px"
+          minWidth: "235px"
         }}
       >
         <div style={{ fontWeight: "bold", color: "var(--accent)", marginBottom: "8px", borderBottom: "1px solid var(--border-light)", paddingBottom: "4px" }}>
-          🎛️ ম্যাপ লেয়ার ও লিজেন্ড
+          🎛️ ম্যাপ লেয়ার ও নাম তুলনা
         </div>
+
+        <label style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px", cursor: "pointer" }}>
+          <input
+            type="checkbox"
+            checked={layers.historicalNames}
+            onChange={() => toggleLayer("historicalNames")}
+          />
+          <span>🏛️ তৎকালীন শহরের নাম</span>
+        </label>
+
+        {layers.historicalNames && (
+          <label style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px", marginLeft: "18px", cursor: "pointer", color: "var(--accent)" }}>
+            <input
+              type="checkbox"
+              checked={layers.showModernComparison}
+              onChange={() => toggleLayer("showModernComparison")}
+            />
+            <span>📍 পাশে বর্তমান নাম দেখান</span>
+          </label>
+        )}
 
         <label style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px", cursor: "pointer" }}>
           <input
@@ -173,7 +199,7 @@ export default function HistoricalMap({
         <MapController coords={selectedPlace?.coords} resetTrigger={resetViewCount} />
         <MapClickHandler pickMode={pickFromMap} onPick={onPickLocation} />
 
-        {/* লেয়ার ১: ঐতিহাসিক বিবর্তন অনুযায়ী একীভূত বিভাগীয় সীমানা (১৮২৯ সাল থেকে) */}
+        {/* লেয়ার ১: ঐতিহাসিক বিবর্তন অনুযায়ী একীভূত বিভাগীয় সীমানা */}
         {isModernAdminEra && layers.divisions && bdGeoJson && (
           <GeoJSON
             key={`div-year-${activeYear}`}
@@ -307,7 +333,48 @@ export default function HistoricalMap({
               )
           )}
 
-        {/* লেয়ার ৫: ওই সময়ের একমাত্র সক্রিয় প্রধান রাজধানী (👑 বড় গোল্ডেন-লাল চিহ্ন) */}
+        {/* লেয়ার ৫: তৎকালীন শহরের ঐতিহাসিক নাম ও বর্তমান নাম তুলনা */}
+        {layers.historicalNames &&
+          activeCities.map((city) => (
+            <CircleMarker
+              key={`${city.id}-${activeYear}`}
+              center={city.coords}
+              radius={5}
+              pathOptions={{
+                color: "#0f172a",
+                weight: 1.5,
+                fillColor: "#f8fafc",
+                fillOpacity: 0.95
+              }}
+            >
+              <Tooltip permanent direction="right" offset={[6, 0]}>
+                <span style={{ fontWeight: "bold", fontSize: "11.5px" }}>
+                  🏛️ {city.historicalName}
+                </span>
+                {layers.showModernComparison && (
+                  <span style={{ fontSize: "10.5px", color: "#64748b", marginLeft: "4px" }}>
+                    (বর্তমান: {city.modernName.split(" ")[0]})
+                  </span>
+                )}
+              </Tooltip>
+              <Popup>
+                <div style={{ maxWidth: "250px" }}>
+                  <div style={{ fontSize: "11px", color: "#f59e0b", fontWeight: "bold" }}>
+                    🏛️ তৎকালীন নাম ({activeYear < 0 ? `${Math.abs(activeYear)} BCE` : `${activeYear} CE`})
+                  </div>
+                  <strong style={{ color: "#ffffff", fontSize: "14.5px" }}>{city.historicalName}</strong>
+                  <div style={{ fontSize: "12px", color: "#38bdf8", margin: "4px 0", fontWeight: "bold" }}>
+                    📍 বর্তমান নাম: {city.modernName}
+                  </div>
+                  <p style={{ margin: 0, fontSize: "12px", color: "#f8fafc", lineHeight: "1.45" }}>
+                    {city.etymology}
+                  </p>
+                </div>
+              </Popup>
+            </CircleMarker>
+          ))}
+
+        {/* লেয়ার ৬: ওই সময়ের একমাত্র সক্রিয় প্রধান রাজধানী (👑) */}
         {layers.mainCapital && activeCapital && (
           <CircleMarker
             key={activeCapital.id}
