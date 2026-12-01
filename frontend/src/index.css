@@ -182,14 +182,27 @@ textarea:focus {
 
 /* Leaflet Map Popup */
 
+/* Leaflet Map Popup */
 .leaflet-popup-content-wrapper,
 .leaflet-popup-tip {
-  background: var(--surface);
-  color: var(--text-h);
+  background: #1d2c42 !important;
+  color: #f3ead8 !important;
+  border: 1px solid #34445a;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.45) !important;
 }
 
 .leaflet-popup-content {
   font-family: var(--sans);
+  color: #e2e8f0 !important;
+  margin: 12px 14px;
+}
+
+.leaflet-container a.leaflet-popup-close-button {
+  color: #cbd5e1 !important;
+}
+
+.leaflet-container a.leaflet-popup-close-button:hover {
+  color: #d6b36a !important;
 }
 
 /* Responsive Foundation */
@@ -208,7 +221,11 @@ textarea:focus {
   }
 }
 
-/* Free Unlimited Dark Map Filter */
-.dark-map-tiles .leaflet-tile-pane {
-  filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(90%) saturate(75%);
+/* Clean Atlas & Vintage Map Themes */
+.vintage-map-tiles .leaflet-tile-pane {
+  filter: sepia(35%) contrast(103%) brightness(97%) saturate(90%);
+}
+
+.clean-map-tiles .leaflet-tile-pane {
+  filter: contrast(104%) saturate(108%);
 }

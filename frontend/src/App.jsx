@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 import { historyData } from "./data/historyData";
+import { ancientJanapadas } from "./data/janapadas";
 import Navbar from "./components/Navbar";
 import InfoPanel from "./components/InfoPanel";
 import HistoricalMap from "./components/HistoricalMap";
@@ -17,6 +18,43 @@ let DefaultIcon = L.icon({
 });
 L.Marker.prototype.options.icon = DefaultIcon;
 
+function getEraIndexByYear(year) {
+  if (year < 0) return 0;
+  if (year <= 1204) return 1;
+  if (year <= 1757) return 2;
+  if (year <= 1947) return 3;
+  if (year <= 1971) return 4;
+  return 5;
+}
+
+// যুগ ও উপ-যুগ অনুযায়ী আনুমানিক সাল নির্ণয়
+function getRepresentativeYear(mainId, subId) {
+  const map = {
+    "pre-maurya": -450,
+    "maurya": -300,
+    "gupta": 600,
+    "pala": 850,
+    "sena": 1150,
+    "sultanate": 1350,
+    "mughal": 1610,
+    "nawabi": 1757,
+    "company": 1830,
+    "british-raj": 1905,
+    "partition-1947": 1947,
+    "language-1952": 1952,
+    "six-point-1966": 1966,
+    "liberation-1971": 1971,
+    "post-1971": 2024,
+  };
+  if (map[subId] !== undefined) return map[subId];
+  if (mainId === "bce") return -400;
+  if (mainId === "ancient") return 600;
+  if (mainId === "medieval") return 1610;
+  if (mainId === "colonial") return 1905;
+  if (mainId === "pakistani") return 1952;
+  return 2024;
+}
+
 export default function App() {
   const [eras, setEras] = useState(historyData);
   const [mainEraIdx, setMainEraIdx] = useState(0);
@@ -24,9 +62,12 @@ export default function App() {
   const [selectedPlace, setSelectedPlace] = useState(historyData[0].subEras[0].places[0]);
   const [selectedJanapada, setSelectedJanapada] = useState(null);
   const [searchQuery, setSearchQuery] = useState("");
-  const [mapStyle, setMapStyle] = useState("dark");
+  const [mapStyle, setMapStyle] = useState("clean");
   const [resetViewCount, setResetViewCount] = useState(0);
   const [showJanapadas, setShowJanapadas] = useState(true);
+
+  const [timeMachineMode, setTimeMachineMode] = useState(false);
+  const [selectedYear, setSelectedYear] = useState(-450);
 
   const [showModal, setShowModal] = useState(false);
   const [editingDbId, setEditingDbId] = useState(null);
@@ -77,7 +118,27 @@ export default function App() {
 
   const currentMainEra = eras[mainEraIdx];
   const currentSubEra = currentMainEra.subEras[subEraIdx];
-  const isAncientEra = currentMainEra.id === "bce" || currentMainEra.id === "ancient";
+
+  // বর্তমান সক্রিয় সাল নির্ধারণ
+  const activeYear = timeMachineMode
+    ? selectedYear
+    : getRepresentativeYear(currentMainEra.id, currentSubEra.id);
+
+  // সক্রিয় সাল অনুযায়ী বিদ্যমান জনপদসমূহ
+  const visibleJanapadas = ancientJanapadas.filter(
+    (j) => activeYear >= j.periodStart && activeYear <= j.periodEnd
+  );
+
+  const handleYearChange = (year) => {
+    setSelectedYear(year);
+    const targetEraIdx = getEraIndexByYear(year);
+    if (targetEraIdx !== mainEraIdx) {
+      setMainEraIdx(targetEraIdx);
+      setSubEraIdx(0);
+      setSelectedPlace(eras[targetEraIdx].subEras[0].places[0]);
+      setSelectedJanapada(null);
+    }
+  };
 
   const handleMainEraChange = (index) => {
     setMainEraIdx(index);
@@ -228,7 +289,7 @@ export default function App() {
           setSearchQuery("");
         }}
         openAddModal={openAddModal}
-        isAncientEra={isAncientEra}
+        isAncientEra={visibleJanapadas.length > 0}
         showJanapadas={showJanapadas}
         setShowJanapadas={setShowJanapadas}
         onResetView={() => setResetViewCount((c) => c + 1)}
@@ -259,7 +320,7 @@ export default function App() {
           onClearJanapada={() => setSelectedJanapada(null)}
           onEditPlace={openEditModal}
           onDeletePlace={handleDeletePlace}
-          isAncientEra={isAncientEra}
+          isAncientEra={visibleJanapadas.length > 0}
           showJanapadas={showJanapadas}
         />
 
@@ -277,9 +338,11 @@ export default function App() {
             setPickFromMap(false);
             setShowModal(true);
           }}
-          isAncientEra={isAncientEra}
           showJanapadas={showJanapadas}
+          setShowJanapadas={setShowJanapadas}
+          visibleJanapadas={visibleJanapadas}
           places={currentSubEra.places}
+          activeYear={activeYear}
         />
       </div>
 
@@ -290,6 +353,10 @@ export default function App() {
         currentMainEra={currentMainEra}
         onMainEraChange={handleMainEraChange}
         onSubEraChange={handleSubEraChange}
+        timeMachineMode={timeMachineMode}
+        setTimeMachineMode={setTimeMachineMode}
+        selectedYear={selectedYear}
+        onYearChange={handleYearChange}
       />
 
       {/* স্মার্ট অ্যাড / এডিট মডাল */}

@@ -70,16 +70,16 @@ export default function Navbar({
           🇧🇩 বাংলাদেশ ভিউ
         </button>
         <button
-          onClick={() => setMapStyle("dark")}
-          style={{ padding: "7px 10px", borderRadius: "6px", border: "1px solid var(--border)", fontSize: "12px", fontWeight: "bold", background: mapStyle === "dark" ? "var(--accent)" : "var(--bg-secondary)", color: mapStyle === "dark" ? "var(--bg)" : "var(--text)" }}
+          onClick={() => setMapStyle("clean")}
+          style={{ padding: "7px 10px", borderRadius: "6px", border: "1px solid var(--border)", fontSize: "12px", fontWeight: "bold", background: mapStyle === "clean" ? "var(--accent)" : "var(--bg-secondary)", color: mapStyle === "clean" ? "var(--bg)" : "var(--text)" }}
         >
-          🌑 ডার্ক ম্যাপ
+          🗺️ পরিষ্কার ম্যাপ
         </button>
         <button
-          onClick={() => setMapStyle("standard")}
-          style={{ padding: "7px 10px", borderRadius: "6px", border: "1px solid var(--border)", fontSize: "12px", fontWeight: "bold", background: mapStyle === "standard" ? "var(--accent)" : "var(--bg-secondary)", color: mapStyle === "standard" ? "var(--bg)" : "var(--text)" }}
+          onClick={() => setMapStyle("vintage")}
+          style={{ padding: "7px 10px", borderRadius: "6px", border: "1px solid var(--border)", fontSize: "12px", fontWeight: "bold", background: mapStyle === "vintage" ? "var(--accent)" : "var(--bg-secondary)", color: mapStyle === "vintage" ? "var(--bg)" : "var(--text)" }}
         >
-          🗺️ সাধারণ
+          📜 ভিন্টেজ অ্যাটলাস
         </button>
       </div>
     </header>
