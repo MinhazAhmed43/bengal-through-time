@@ -23,12 +23,12 @@ export default function InfoPanel({
         <p style={{ margin: 0, fontSize: "13px", color: "var(--text-muted)", lineHeight: "1.5" }}>{currentSubEra.description}</p>
       </div>
 
-      {/* জনপদ সিলেক্ট করা থাকলে জনপদের বিস্তারিত কার্ড দেখাবে */}
+      {/* জনপদ বা ঐতিহাসিক অঞ্চল সিলেক্ট করা থাকলে বিস্তারিত কার্ড দেখাবে */}
       {selectedJanapada ? (
         <div style={{ background: "var(--surface)", padding: "16px", borderRadius: "var(--radius)", boxShadow: "var(--shadow)", borderLeft: `4px solid ${selectedJanapada.color}` }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" }}>
-            <span style={{ fontSize: "11px", color: selectedJanapada.color, fontWeight: "bold", textTransform: "uppercase" }}>
-              🔶 প্রাচীন জনপদ / অঞ্চল
+            <span style={{ fontSize: "11px", color: selectedJanapada.color, fontWeight: "bold" }}>
+              🔶 {selectedJanapada.categoryLabel || "প্রাচীন জনপদ"}
             </span>
             <button
               onClick={onClearJanapada}
@@ -48,9 +48,27 @@ export default function InfoPanel({
             )}
           </div>
 
+          {selectedJanapada.capital && (
+            <div style={{ fontSize: "12px", color: "var(--text)", marginBottom: "6px" }}>
+              🏛️ <strong>প্রধান কেন্দ্র / রাজধানী:</strong> {selectedJanapada.capital}
+            </div>
+          )}
+
+          {selectedJanapada.modernRegions && (
+            <div style={{ fontSize: "12px", color: "var(--text-muted)", marginBottom: "10px" }}>
+              📍 <strong style={{ color: "var(--text)" }}>বর্তমান অঞ্চল:</strong> {selectedJanapada.modernRegions.join(", ")}
+            </div>
+          )}
+
           <p style={{ margin: "0 0 10px 0", fontSize: "13.5px", color: "var(--text)", lineHeight: "1.65" }}>
             {selectedJanapada.description}
           </p>
+
+          {selectedJanapada.sources && selectedJanapada.sources.length > 0 && (
+            <div style={{ fontSize: "11.5px", color: "var(--text-muted)", marginBottom: "10px", paddingTop: "8px", borderTop: "1px solid var(--border-light)" }}>
+              📚 <strong style={{ color: "var(--text-h)" }}>ঐতিহাসিক সূত্র:</strong> {selectedJanapada.sources.join(" • ")}
+            </div>
+          )}
 
           {selectedJanapada.boundaryNote && (
             <div style={{ fontSize: "11.5px", color: "var(--warning)", background: "rgba(230, 183, 92, 0.1)", padding: "8px 10px", borderRadius: "6px", borderLeft: "3px solid var(--warning)", lineHeight: "1.5" }}>
@@ -133,11 +151,11 @@ export default function InfoPanel({
         </div>
       </div>
 
-      {/* প্রাচীন জনপদ লিজেন্ড কার্ড (ক্লিকযোগ্য) */}
+      {/* ৯টি ঐতিহাসিক অঞ্চলের লিজেন্ড কার্ড */}
       {isAncientEra && showJanapadas && (
         <div style={{ background: "var(--surface)", padding: "12px", borderRadius: "var(--radius)", border: "1px solid var(--accent-border)" }}>
           <div style={{ fontSize: "12px", fontWeight: "bold", color: "var(--accent)", marginBottom: "8px" }}>
-            🔶 প্রাচীন বাংলার জনপদসমূহ (বিস্তারিত দেখতে ক্লিক করুন):
+            🔶 প্রাচীন বাংলার ৯টি জনপদ ও অঞ্চল (বিস্তারিত দেখতে ক্লিক করুন):
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "6px", fontSize: "11.5px" }}>
             {ancientJanapadas.map((j) => (
