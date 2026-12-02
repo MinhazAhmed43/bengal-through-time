@@ -7,11 +7,12 @@ export default function Navbar({
   isAncientEra,
   showJanapadas,
   setShowJanapadas,
-  onResetView,
+  onSelectMapView,
   mapStyle,
   setMapStyle,
   onOpenDynastyModal,
   onOpenQuizModal,
+  onOpenCompareModal,
 }) {
   return (
     <header style={{ background: "var(--bg)", padding: "10px 20px", borderBottom: "1px solid var(--border)", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", zIndex: 2000, flexWrap: "wrap" }}>
@@ -29,7 +30,7 @@ export default function Navbar({
       </div>
 
       {/* গ্লোবাল সার্চ বার */}
-      <div style={{ position: "relative", flex: 1, maxWidth: "340px" }}>
+      <div style={{ position: "relative", flex: 1, maxWidth: "310px" }}>
         <input
           type="text"
           placeholder="🔍 স্থান, সাল বা শাসক খুঁজুন..."
@@ -60,21 +61,27 @@ export default function Navbar({
       <div style={{ display: "flex", gap: "7px", alignItems: "center", flexWrap: "wrap" }}>
         <button
           onClick={onOpenDynastyModal}
-          style={{ padding: "7px 12px", borderRadius: "6px", border: "1px solid var(--accent-border)", background: "var(--accent-bg)", color: "var(--accent)", fontWeight: "bold", fontSize: "12px" }}
+          style={{ padding: "7px 11px", borderRadius: "6px", border: "1px solid var(--accent-border)", background: "var(--accent-bg)", color: "var(--accent)", fontWeight: "bold", fontSize: "12px" }}
         >
           👑 রাজবংশ
         </button>
 
         <button
           onClick={onOpenQuizModal}
-          style={{ padding: "7px 12px", borderRadius: "6px", border: "1px solid rgba(139, 92, 246, 0.45)", background: "rgba(139, 92, 246, 0.16)", color: "#c4b5fd", fontWeight: "bold", fontSize: "12px" }}
+          style={{ padding: "7px 11px", borderRadius: "6px", border: "1px solid rgba(139, 92, 246, 0.45)", background: "rgba(139, 92, 246, 0.16)", color: "#c4b5fd", fontWeight: "bold", fontSize: "12px" }}
         >
-          🎯 ইতিহাস কুইজ
+          🎯 কুইজ
         </button>
+        <button
+  onClick={onOpenCompareModal}
+  style={{ padding: "7px 11px", borderRadius: "6px", border: "1px solid rgba(56, 189, 248, 0.45)", background: "rgba(56, 189, 248, 0.14)", color: "#7dd3fc", fontWeight: "bold", fontSize: "12px" }}
+>
+  ⚖️ যুগ তুলনা
+</button>
 
         <button
           onClick={openAddModal}
-          style={{ padding: "7px 12px", borderRadius: "6px", border: "none", background: "var(--success)", color: "var(--bg)", fontWeight: "bold", fontSize: "12px" }}
+          style={{ padding: "7px 11px", borderRadius: "6px", border: "none", background: "var(--success)", color: "var(--bg)", fontWeight: "bold", fontSize: "12px" }}
         >
           + নতুন স্থান
         </button>
@@ -83,7 +90,7 @@ export default function Navbar({
           <button
             onClick={() => setShowJanapadas((prev) => !prev)}
             style={{
-              padding: "7px 11px",
+              padding: "7px 10px",
               borderRadius: "6px",
               border: showJanapadas ? "1px solid var(--accent)" : "1px solid var(--border)",
               background: showJanapadas ? "var(--accent-bg)" : "var(--surface)",
@@ -96,13 +103,32 @@ export default function Navbar({
           </button>
         )}
 
-        <button
-          onClick={onResetView}
-          style={{ padding: "7px 11px", borderRadius: "6px", border: "1px solid var(--border)", background: "var(--surface)", color: "var(--text-h)", fontWeight: "bold", fontSize: "12px" }}
-        >
-          🇧🇩 ভিউ
-        </button>
+        {/* ৩টি ভৌগোলিক ভিউ লেভেল (Global / Regional / Local) */}
+        <div style={{ display: "flex", background: "var(--bg-secondary)", padding: "3px", borderRadius: "8px", border: "1px solid var(--border)", gap: "2px" }}>
+          <button
+            onClick={() => onSelectMapView("global")}
+            title="Global View (ইউরোপ, আফ্রিকা, এশিয়া ও ভারত মহাসাগর)"
+            style={{ padding: "5px 8px", borderRadius: "6px", border: "none", background: "transparent", color: "var(--text-h)", fontWeight: "bold", fontSize: "11.5px" }}
+          >
+            🌍 বিশ্ব
+          </button>
+          <button
+            onClick={() => onSelectMapView("regional")}
+            title="Regional View (ভারতীয় উপমহাদেশ, বঙ্গোপসাগর ও দক্ষিণ-পূর্ব এশিয়া)"
+            style={{ padding: "5px 8px", borderRadius: "6px", border: "none", background: "transparent", color: "var(--text-h)", fontWeight: "bold", fontSize: "11.5px" }}
+          >
+            🧭 অঞ্চল
+          </button>
+          <button
+            onClick={() => onSelectMapView("local")}
+            title="Local View (ঐতিহাসিক বাংলা ও গঙ্গা ব-দ্বীপ)"
+            style={{ padding: "5px 8px", borderRadius: "6px", border: "none", background: "var(--accent-bg)", color: "var(--accent)", fontWeight: "bold", fontSize: "11.5px" }}
+          >
+            🇧🇩 বাংলা
+          </button>
+        </div>
 
+        {/* ম্যাপ থিম টগল */}
         <div style={{ display: "flex", background: "var(--bg-secondary)", padding: "3px", borderRadius: "8px", border: "1px solid var(--border)" }}>
           <button
             onClick={() => setMapStyle("clean")}

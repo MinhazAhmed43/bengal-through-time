@@ -1,30 +1,80 @@
 import { useState, useEffect, useMemo } from "react";
 import { MapContainer, TileLayer, Marker, Popup, Polygon, Polyline, CircleMarker, Tooltip, GeoJSON, useMap, useMapEvents } from "react-leaflet";
-import { ancientTradeRoutes } from "../data/mapLayersData";
 import { getEffectiveDivision, getActiveCapitalByYear } from "../data/administrativeHistory";
 import { historicalCities, getCityStateByYear } from "../data/historicalPlaceNames";
+import { getVisiblePortsForRoutes } from "../utils/routeUtils";
+import RouteAnimationLayer from "./RouteAnimationLayer";
 
-const SOUTH_ASIA_BOUNDS = [
-  [5.0, 66.0],
-  [36.0, 99.0]
-];
+const VIEW_PRESETS = {
+  global: {
+    bounds: [
+      [-38.0, -15.0],
+      [56.0, 125.0]
+    ]
+  },
+  regional: {
+    bounds: [
+      [-6.0, 66.0],
+      [32.0, 108.0]
+    ]
+  },
+  local: {
+    bounds: [
+      [20.5, 86.5],
+      [26.8, 93.0]
+    ]
+  }
+};
 
 const BANGLADESH_CENTER = [23.85, 90.35];
 
-function MapController({ coords, resetTrigger }) {
+function getRouteStyle(category, isSelected) {
+  if (category === "maritime") {
+    return {
+      color: isSelected ? "#93c5fd" : "#38bdf8",
+      weight: isSelected ? 6 : 3.5,
+      opacity: isSelected ? 1 : 0.88,
+      dashArray: "10, 7"
+    };
+  }
+  if (category === "riverine") {
+    return {
+      color: isSelected ? "#5eead4" : "#14b8a6",
+      weight: isSelected ? 6 : 3.8,
+      opacity: isSelected ? 1 : 0.92
+    };
+  }
+  return {
+    color: isSelected ? "#fcd34d" : "#f59e0b",
+    weight: isSelected ? 6 : 3.5,
+    opacity: isSelected ? 1 : 0.88,
+    dashArray: "6, 6"
+  };
+}
+
+function MapController({ coords, fitRouteBounds, viewPresetTrigger }) {
   const map = useMap();
 
   useEffect(() => {
     if (coords) {
-      map.flyTo(coords, 9, { duration: 1.5 });
+      map.flyTo(coords, 9, { duration: 1.4 });
     }
   }, [coords, map]);
 
   useEffect(() => {
-    if (resetTrigger > 0) {
-      map.flyTo(BANGLADESH_CENTER, 7, { duration: 1.2 });
+    if (fitRouteBounds && fitRouteBounds.length >= 2) {
+      map.flyToBounds(fitRouteBounds, { padding: [55, 55], maxZoom: 7, duration: 1.5 });
     }
-  }, [resetTrigger, map]);
+  }, [fitRouteBounds, map]);
+
+  useEffect(() => {
+    if (viewPresetTrigger && viewPresetTrigger.count > 0 && viewPresetTrigger.preset) {
+      const target = VIEW_PRESETS[viewPresetTrigger.preset];
+      if (target?.bounds) {
+        map.flyToBounds(target.bounds, { padding: [30, 30], duration: 1.4 });
+      }
+    }
+  }, [viewPresetTrigger, map]);
 
   return null;
 }
@@ -43,11 +93,18 @@ function MapClickHandler({ pickMode, onPick }) {
 export default function HistoricalMap({
   mapStyle,
   focusCoords,
+  fitRouteBounds,
+  filteredRoutes = [],
+  selectedRoute,
+  onSelectRoute,
+  selectedPort,
+  onSelectPort,
+  viewPresetTrigger,
+  onSelectMapView,
   onSelectPlace,
   selectedJanapada,
   onSelectJanapada,
   onClearJanapada,
-  resetViewCount,
   pickFromMap,
   onPickLocation,
   showJanapadas,
@@ -57,13 +114,15 @@ export default function HistoricalMap({
   activeYear,
 }) {
   const [bdGeoJson, setBdGeoJson] = useState(null);
+  const [isLegendMinimized, setIsLegendMinimized] = useState(false);
   const [layers, setLayers] = useState({
+    tradeRoutes: true,
+    tradePorts: true,
     historicalNames: true,
     showModernComparison: true,
     divisions: true,
     mainCapital: true,
     janapadaCapitals: true,
-    tradeRoutes: false,
   });
 
   useEffect(() => {
@@ -80,6 +139,11 @@ export default function HistoricalMap({
   const activeCapital = useMemo(() => getActiveCapitalByYear(activeYear), [activeYear]);
   const isModernAdminEra = activeYear >= 1829;
 
+  const visiblePorts = useMemo(
+    () => getVisiblePortsForRoutes(filteredRoutes, false),
+    [filteredRoutes]
+  );
+
   const activeCities = useMemo(
     () => historicalCities.map((city) => getCityStateByYear(city, activeYear)),
     [activeYear]
@@ -87,7 +151,7 @@ export default function HistoricalMap({
 
   return (
     <main style={{ flex: 1, position: "relative", cursor: pickFromMap ? "crosshair" : "grab" }}>
-      {/* ভাসমান ম্যাপ লেয়ার কন্ট্রোল প্যানেল */}
+      {/* মিনিমাইজযোগ্য ম্যাপ লেয়ার কন্ট্রোল ও রুট লিজেন্ড প্যানেল */}
       <div
         style={{
           position: "absolute",
@@ -98,107 +162,168 @@ export default function HistoricalMap({
           backdropFilter: "blur(6px)",
           border: "1px solid var(--border)",
           borderRadius: "10px",
-          padding: "10px 14px",
+          padding: isLegendMinimized ? "7px 12px" : "10px 14px",
           boxShadow: "var(--shadow)",
           color: "var(--text-h)",
           fontSize: "12px",
-          minWidth: "235px"
+          minWidth: isLegendMinimized ? "auto" : "245px"
         }}
       >
-        <div style={{ fontWeight: "bold", color: "var(--accent)", marginBottom: "8px", borderBottom: "1px solid var(--border-light)", paddingBottom: "4px" }}>
-          🎛️ ম্যাপ লেয়ার ও নাম তুলনা
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: "10px",
+            fontWeight: "bold",
+            color: "var(--accent)",
+            marginBottom: isLegendMinimized ? 0 : "8px",
+            borderBottom: isLegendMinimized ? "none" : "1px solid var(--border-light)",
+            paddingBottom: isLegendMinimized ? 0 : "4px"
+          }}
+        >
+          <span
+            onClick={() => setIsLegendMinimized((prev) => !prev)}
+            style={{ cursor: "pointer", display: "flex", alignItems: "center", gap: "5px" }}
+            title={isLegendMinimized ? "লেয়ার মেনু খুলুন" : "লেয়ার মেনু ছোট করুন"}
+          >
+            🎛️ ম্যাপ লেয়ার {isLegendMinimized ? "▸" : "▾"}
+          </span>
+
+          <div style={{ display: "flex", gap: "5px" }}>
+            <button
+              onClick={() => onSelectMapView && onSelectMapView("local")}
+              title="ম্যাপ রিসেট করে বাংলায় ফিরুন"
+              style={{ padding: "2px 7px", fontSize: "10.5px", borderRadius: "4px", border: "1px solid var(--accent-border)", background: "var(--accent-bg)", color: "var(--accent)", fontWeight: "bold" }}
+            >
+              ↺ রিসেট
+            </button>
+            <button
+              onClick={() => setIsLegendMinimized((prev) => !prev)}
+              title={isLegendMinimized ? "বড় করুন" : "মিনিমাইজ করুন"}
+              style={{ padding: "2px 7px", fontSize: "10.5px", borderRadius: "4px", border: "1px solid var(--border)", background: "var(--surface)", color: "var(--text-h)", fontWeight: "bold" }}
+            >
+              {isLegendMinimized ? "+" : "—"}
+            </button>
+          </div>
         </div>
 
-        <label style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px", cursor: "pointer" }}>
-          <input
-            type="checkbox"
-            checked={layers.historicalNames}
-            onChange={() => toggleLayer("historicalNames")}
-          />
-          <span>🏛️ তৎকালীন শহরের নাম</span>
-        </label>
-
-        {layers.historicalNames && (
-          <label style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px", marginLeft: "18px", cursor: "pointer", color: "var(--accent)" }}>
-            <input
-              type="checkbox"
-              checked={layers.showModernComparison}
-              onChange={() => toggleLayer("showModernComparison")}
-            />
-            <span>📍 পাশে বর্তমান নাম দেখান</span>
-          </label>
-        )}
-
-        <label style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px", cursor: "pointer" }}>
-          <input
-            type="checkbox"
-            checked={layers.mainCapital}
-            onChange={() => toggleLayer("mainCapital")}
-          />
-          <span>👑 প্রধান রাজধানী ({activeCapital.city.split(" ")[0]})</span>
-        </label>
-
-        {visibleJanapadas.length > 0 && (
+        {!isLegendMinimized && (
           <>
             <label style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px", cursor: "pointer" }}>
               <input
                 type="checkbox"
-                checked={showJanapadas}
-                onChange={() => setShowJanapadas((v) => !v)}
+                checked={layers.tradeRoutes}
+                onChange={() => toggleLayer("tradeRoutes")}
               />
-              <span>🔶 সক্রিয় জনপদ ({visibleJanapadas.length}টি)</span>
+              <span>🧭 বাণিজ্য রুট ({filteredRoutes.length}টি)</span>
+            </label>
+
+            {layers.tradeRoutes && (
+              <div style={{ marginLeft: "20px", marginBottom: "6px", fontSize: "11px", color: "var(--text-muted)", display: "flex", flexDirection: "column", gap: "2px" }}>
+                <div><span style={{ color: "#38bdf8", fontWeight: "bold" }}>┄┄</span> সমুদ্রপথ (Maritime)</div>
+                <div><span style={{ color: "#14b8a6", fontWeight: "bold" }}>━━</span> নদীপথ (Riverine)</div>
+                <div><span style={{ color: "#f59e0b", fontWeight: "bold" }}>┄┄</span> স্থলপথ (Overland)</div>
+              </div>
+            )}
+
+            <label style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px", cursor: "pointer" }}>
+              <input
+                type="checkbox"
+                checked={layers.tradePorts}
+                onChange={() => toggleLayer("tradePorts")}
+              />
+              <span>⚓ ঐতিহাসিক বন্দর ({visiblePorts.length}টি)</span>
             </label>
 
             <label style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px", cursor: "pointer" }}>
               <input
                 type="checkbox"
-                checked={layers.janapadaCapitals}
-                onChange={() => toggleLayer("janapadaCapitals")}
+                checked={layers.historicalNames}
+                onChange={() => toggleLayer("historicalNames")}
               />
-              <span>💠 জনপদের আঞ্চলিক রাজধানী</span>
+              <span>🏛️ তৎকালীন শহরের নাম</span>
             </label>
+
+            {layers.historicalNames && (
+              <label style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px", marginLeft: "18px", cursor: "pointer", color: "var(--accent)" }}>
+                <input
+                  type="checkbox"
+                  checked={layers.showModernComparison}
+                  onChange={() => toggleLayer("showModernComparison")}
+                />
+                <span>📍 পাশে বর্তমান নাম দেখান</span>
+              </label>
+            )}
+
+            <label style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px", cursor: "pointer" }}>
+              <input
+                type="checkbox"
+                checked={layers.mainCapital}
+                onChange={() => toggleLayer("mainCapital")}
+              />
+              <span>👑 প্রধান রাজধানী ({activeCapital.city.split(" ")[0]})</span>
+            </label>
+
+            {visibleJanapadas.length > 0 && (
+              <>
+                <label style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px", cursor: "pointer" }}>
+                  <input
+                    type="checkbox"
+                    checked={showJanapadas}
+                    onChange={() => setShowJanapadas((v) => !v)}
+                  />
+                  <span>🔶 সক্রিয় জনপদ ({visibleJanapadas.length}টি)</span>
+                </label>
+
+                <label style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px", cursor: "pointer" }}>
+                  <input
+                    type="checkbox"
+                    checked={layers.janapadaCapitals}
+                    onChange={() => toggleLayer("janapadaCapitals")}
+                  />
+                  <span>💠 জনপদের আঞ্চলিক রাজধানী</span>
+                </label>
+              </>
+            )}
+
+            {isModernAdminEra && (
+              <label style={{ display: "flex", alignItems: "center", gap: "8px", cursor: "pointer" }}>
+                <input
+                  type="checkbox"
+                  checked={layers.divisions}
+                  onChange={() => toggleLayer("divisions")}
+                />
+                <span>🗺️ তৎকালীন বিভাগীয় সীমানা</span>
+              </label>
+            )}
           </>
         )}
-
-        {isModernAdminEra && (
-          <label style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px", cursor: "pointer" }}>
-            <input
-              type="checkbox"
-              checked={layers.divisions}
-              onChange={() => toggleLayer("divisions")}
-            />
-            <span>🗺️ তৎকালীন বিভাগীয় সীমানা</span>
-          </label>
-        )}
-
-        <label style={{ display: "flex", alignItems: "center", gap: "8px", cursor: "pointer" }}>
-          <input
-            type="checkbox"
-            checked={layers.tradeRoutes}
-            onChange={() => toggleLayer("tradeRoutes")}
-          />
-          <span>🚢 প্রাচীন বাণিজ্য রুট</span>
-        </label>
       </div>
 
+      {/* বাংলা ভাষার গ্লোবাল ম্যাপ কন্টেইনার */}
       <MapContainer
         className={mapStyle === "vintage" ? "vintage-map-tiles" : "clean-map-tiles"}
         center={BANGLADESH_CENTER}
-        zoom={7}
-        minZoom={5}
-        maxBounds={SOUTH_ASIA_BOUNDS}
-        maxBoundsViscosity={1.0}
-        style={{ height: "100%", width: "100%", background: "#e5e7eb" }}
+        zoom={6}
+        minZoom={2}
+        maxZoom={18}
+        worldCopyJump={true}
+        style={{ height: "100%", width: "100%", background: "#0f172a" }}
       >
         <TileLayer
-          attribution='&copy; OpenStreetMap contributors'
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+          attribution='&copy; Google Maps (বাংলা)'
+          url="https://mt1.google.com/vt/lyrs=m&hl=bn&x={x}&y={y}&z={z}"
         />
 
-        <MapController coords={focusCoords} resetTrigger={resetViewCount} />
+        <MapController
+          coords={focusCoords}
+          fitRouteBounds={fitRouteBounds}
+          viewPresetTrigger={viewPresetTrigger}
+        />
         <MapClickHandler pickMode={pickFromMap} onPick={onPickLocation} />
 
-        {/* লেয়ার ১: ঐতিহাসিক বিবর্তন অনুযায়ী একীভূত বিভাগীয় সীমানা */}
+        {/* লেয়ার ১: ঐতিহাসিক বিবর্তন অনুযায়ী একীভূত বিভাগীয় সীমানা (১৮২৯ পরবর্তী) */}
         {isModernAdminEra && layers.divisions && bdGeoJson && (
           <GeoJSON
             key={`div-year-${activeYear}`}
@@ -223,48 +348,121 @@ export default function HistoricalMap({
                   `🗺️ ${effectiveDiv.bnName}${effectiveDiv.mergedNote ? " (অবিভক্ত অঞ্চল)" : ""}`,
                   { sticky: true }
                 );
-                layer.bindPopup(`
-                  <div style="max-width: 250px;">
-                    <strong style="color: ${effectiveDiv.color}; font-size: 14.5px;">🗺️ ${effectiveDiv.bnName}</strong>
-                    ${
-                      effectiveDiv.mergedNote
-                        ? `<div style="font-size: 11px; color: #f59e0b; background: rgba(245,158,11,0.12); padding: 5px 7px; border-radius: 5px; margin: 5px 0;">📌 ${effectiveDiv.mergedNote}</div>`
-                        : `<div style="font-size: 11.5px; color: #f59e0b; margin: 4px 0;">📅 <strong>প্রতিষ্ঠাকাল:</strong> ${effectiveDiv.establishedYear} খ্রি.</div>`
-                    }
-                    <div style="font-size: 11.5px; color: #cbd5e1; margin-bottom: 5px;">
-                      🏛️ <strong>অন্তর্ভুক্ত জেলাসমূহ:</strong> ${effectiveDiv.districts}
-                    </div>
-                    <p style="margin: 0; font-size: 12px; color: #f8fafc; line-height: 1.45;">${effectiveDiv.historyNote}</p>
-                  </div>
-                `);
               }
             }}
           />
         )}
 
-        {/* লেয়ার ২: প্রাচীন বাণিজ্য ও নৌ-রুট */}
+        {/* লেয়ার ২: ফিল্টারকৃত ঐতিহাসিক বাণিজ্য রুটসমূহ */}
         {layers.tradeRoutes &&
-          ancientTradeRoutes.map((route) => (
-            <Polyline
-              key={route.id}
-              positions={route.coords}
-              pathOptions={{
-                color: route.color,
-                weight: 4,
-                opacity: 0.9,
-                dashArray: "10, 8"
-              }}
-            >
-              <Tooltip sticky>🚢 {route.name}</Tooltip>
-              <Popup>
-                <div style={{ maxWidth: "240px" }}>
-                  <strong style={{ color: route.color, fontSize: "13.5px" }}>🚢 {route.name}</strong>
-                  <div style={{ fontSize: "11px", color: "#cbd5e1", margin: "4px 0" }}>⏳ {route.period}</div>
-                  <p style={{ margin: 0, fontSize: "12px", color: "#f8fafc", lineHeight: "1.45" }}>{route.description}</p>
-                </div>
-              </Popup>
-            </Polyline>
-          ))}
+          filteredRoutes.map((route) => {
+            if (!route.coords || route.coords.length < 2) return null;
+            const isSelected = selectedRoute?.id === route.id;
+            const style = getRouteStyle(route.routeType, isSelected);
+            return (
+              <Polyline
+                key={route.id}
+                positions={route.coords}
+                pathOptions={style}
+                eventHandlers={{
+                  click: (e) => {
+                    e.originalEvent.stopPropagation();
+                    if (onSelectRoute) onSelectRoute(route);
+                  }
+                }}
+              >
+                <Tooltip sticky>
+                  🧭 {route.name} ({route.periodLabel}) • Evidence: {route.confidence}
+                </Tooltip>
+              </Polyline>
+            );
+          })}
+
+        {/* নির্বাচিত রুটের Origin, Stops ও Destination মার্কার */}
+        {layers.tradeRoutes && selectedRoute && (
+          <>
+            {selectedRoute.stops?.map((stop, idx) => (
+              <CircleMarker
+                key={`stop-${selectedRoute.id}-${idx}`}
+                center={[stop.latitude, stop.longitude]}
+                radius={6}
+                pathOptions={{
+                  color: "#ffffff",
+                  weight: 2,
+                  fillColor: "#f59e0b",
+                  fillOpacity: 1
+                }}
+              >
+                <Tooltip direction="top" offset={[0, -4]}>
+                  📍 বিরতি {idx + 1}: {stop.name} ({stop.role})
+                </Tooltip>
+              </CircleMarker>
+            ))}
+
+            {selectedRoute.originObj && (
+              <CircleMarker
+                center={[selectedRoute.originObj.latitude, selectedRoute.originObj.longitude]}
+                radius={8}
+                pathOptions={{
+                  color: "#ffffff",
+                  weight: 2.5,
+                  fillColor: "#10b981",
+                  fillOpacity: 1
+                }}
+              >
+                <Tooltip permanent direction="bottom" offset={[0, 6]}>
+                  🚩 প্রস্থান: {selectedRoute.originObj.name}
+                </Tooltip>
+              </CircleMarker>
+            )}
+
+            {selectedRoute.destinationObj && (
+              <CircleMarker
+                center={[selectedRoute.destinationObj.latitude, selectedRoute.destinationObj.longitude]}
+                radius={8}
+                pathOptions={{
+                  color: "#ffffff",
+                  weight: 2.5,
+                  fillColor: "#ef4444",
+                  fillOpacity: 1
+                }}
+              >
+                <Tooltip permanent direction="bottom" offset={[0, 6]}>
+                  🏁 গন্তব্য: {selectedRoute.destinationObj.name}
+                </Tooltip>
+              </CircleMarker>
+            )}
+          </>
+        )}
+
+        {/* লেয়ার ২.৫: ঐতিহাসিক বন্দর মার্কার */}
+        {layers.tradePorts &&
+          visiblePorts.map((port) => {
+            const isPortSelected = selectedPort?.id === port.id;
+            return (
+              <CircleMarker
+                key={port.id}
+                center={[port.lat, port.lng]}
+                radius={isPortSelected ? 9 : 6.5}
+                eventHandlers={{
+                  click: (e) => {
+                    e.originalEvent.stopPropagation();
+                    if (onSelectPort) onSelectPort(port);
+                  }
+                }}
+                pathOptions={{
+                  color: "#e0f2fe",
+                  weight: 2,
+                  fillColor: isPortSelected ? "#0284c7" : "#0ea5e9",
+                  fillOpacity: 0.95
+                }}
+              >
+                <Tooltip direction="top" offset={[0, -5]}>
+                  ⚓ {port.name} ({port.activePeriod}) — ক্লিক করে বন্দর তথ্য দেখুন
+                </Tooltip>
+              </CircleMarker>
+            );
+          })}
 
         {/* লেয়ার ৩: ক্লিকযোগ্য সক্রিয় জনপদের পলিগন */}
         {showJanapadas &&
@@ -289,20 +487,11 @@ export default function HistoricalMap({
                 }}
               >
                 <Tooltip sticky>{janapada.name} — ক্লিক করে বিস্তারিত পড়ুন</Tooltip>
-                <Popup>
-                  <div style={{ maxWidth: "230px" }}>
-                    <strong style={{ color: janapada.color, fontSize: "14px" }}>{janapada.name}</strong>
-                    <div style={{ fontSize: "11.5px", color: "#cbd5e1", margin: "4px 0" }}>
-                      💠 <strong>আঞ্চলিক রাজধানী:</strong> {janapada.capital}
-                    </div>
-                    <p style={{ margin: "4px 0", fontSize: "12px", color: "#f8fafc" }}>{janapada.description}</p>
-                  </div>
-                </Popup>
               </Polygon>
             );
           })}
 
-        {/* লেয়ার ৪: প্রতিটি জনপদের নিজস্ব আঞ্চলিক রাজধানী (💠 আলাদা ছোট চিহ্ন) */}
+        {/* লেয়ার ৪: প্রতিটি জনপদের নিজস্ব আঞ্চলিক রাজধানী */}
         {showJanapadas &&
           layers.janapadaCapitals &&
           visibleJanapadas.map(
@@ -356,24 +545,10 @@ export default function HistoricalMap({
                   </span>
                 )}
               </Tooltip>
-              <Popup>
-                <div style={{ maxWidth: "250px" }}>
-                  <div style={{ fontSize: "11px", color: "#f59e0b", fontWeight: "bold" }}>
-                    🏛️ তৎকালীন নাম ({activeYear < 0 ? `${Math.abs(activeYear)} BCE` : `${activeYear} CE`})
-                  </div>
-                  <strong style={{ color: "#ffffff", fontSize: "14.5px" }}>{city.historicalName}</strong>
-                  <div style={{ fontSize: "12px", color: "#38bdf8", margin: "4px 0", fontWeight: "bold" }}>
-                    📍 বর্তমান নাম: {city.modernName}
-                  </div>
-                  <p style={{ margin: 0, fontSize: "12px", color: "#f8fafc", lineHeight: "1.45" }}>
-                    {city.etymology}
-                  </p>
-                </div>
-              </Popup>
             </CircleMarker>
           ))}
 
-        {/* লেয়ার ৬: ওই সময়ের একমাত্র সক্রিয় প্রধান রাজধানী (👑) */}
+        {/* লেয়ার ৬: ওই সময়ের একমাত্র সক্রিয় প্রধান রাজধানী */}
         {layers.mainCapital && activeCapital && (
           <CircleMarker
             key={activeCapital.id}
@@ -389,19 +564,6 @@ export default function HistoricalMap({
             <Tooltip permanent direction="top" offset={[0, -8]}>
               👑 প্রধান রাজধানী: {activeCapital.city}
             </Tooltip>
-            <Popup>
-              <div style={{ maxWidth: "240px" }}>
-                <div style={{ fontSize: "11px", color: "#f59e0b", fontWeight: "bold" }}>
-                  👑 তৎকালীন প্রধান রাজধানী
-                </div>
-                <strong style={{ color: "#ffffff", fontSize: "14.5px" }}>{activeCapital.city}</strong>
-                <div style={{ fontSize: "11.5px", color: "#cbd5e1", margin: "4px 0" }}>
-                  ⏳ <strong>সময়কাল:</strong> {activeCapital.yearLabel}<br />
-                  🛡️ <strong>শাসক:</strong> {activeCapital.regime}
-                </div>
-                <p style={{ margin: 0, fontSize: "12px", color: "#f8fafc", lineHeight: "1.45" }}>{activeCapital.reason}</p>
-              </div>
-            </Popup>
           </CircleMarker>
         )}
 
@@ -423,6 +585,8 @@ export default function HistoricalMap({
             </Popup>
           </Marker>
         ))}
+
+        <RouteAnimationLayer selectedRoute={selectedRoute} />
       </MapContainer>
     </main>
   );

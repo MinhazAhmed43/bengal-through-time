@@ -1,8 +1,11 @@
-import { useState, useEffect } from "react";
+import TradeComparisonModal from "./components/TradeComparisonModal";
+import { useState, useEffect, useMemo } from "react";
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 import { historyData } from "./data/historyData";
 import { ancientJanapadas } from "./data/janapadas";
+import { historicalTradeRoutes } from "./data/mapLayersData";
+import { filterTradeRoutes } from "./utils/routeUtils";
 import Navbar from "./components/Navbar";
 import InfoPanel from "./components/InfoPanel";
 import HistoricalMap from "./components/HistoricalMap";
@@ -31,14 +34,14 @@ function getEraIndexByYear(year) {
 function getRepresentativeYear(mainId, subId) {
   const map = {
     "pre-maurya": -450,
-    "maurya": -300,
-    "gupta": 600,
+    "maurya": -220,
+    "gupta": 500,
     "pala": 850,
     "sena": 1150,
-    "sultanate": 1350,
-    "mughal": 1610,
-    "nawabi": 1757,
-    "company": 1830,
+    "sultanate": 1400,
+    "mughal": 1651,
+    "nawabi": 1750,
+    "company": 1760,
     "british-raj": 1905,
     "partition-1947": 1947,
     "language-1952": 1952,
@@ -47,13 +50,22 @@ function getRepresentativeYear(mainId, subId) {
     "post-1971": 2024,
   };
   if (map[subId] !== undefined) return map[subId];
-  if (mainId === "bce") return -400;
-  if (mainId === "ancient") return 600;
-  if (mainId === "medieval") return 1610;
-  if (mainId === "colonial") return 1905;
+  if (mainId === "bce") return -220;
+  if (mainId === "ancient") return 500;
+  if (mainId === "medieval") return 1651;
+  if (mainId === "colonial") return 1760;
   if (mainId === "pakistani") return 1952;
   return 2024;
 }
+
+const DEFAULT_ROUTE_FILTERS = {
+  useTimelineYear: true,
+  routeType: "all",
+  tradingPower: "all",
+  commodity: "all",
+  portName: "all",
+  evidenceLevel: "all",
+};
 
 export default function App() {
   const [eras, setEras] = useState(historyData);
@@ -64,14 +76,21 @@ export default function App() {
   const [focusCoords, setFocusCoords] = useState(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [mapStyle, setMapStyle] = useState("clean");
-  const [resetViewCount, setResetViewCount] = useState(0);
+  const [viewPresetTrigger, setViewPresetTrigger] = useState({ preset: "local", count: 0 });
+  const [fitRouteBounds, setFitRouteBounds] = useState(null);
   const [showJanapadas, setShowJanapadas] = useState(true);
 
   const [timeMachineMode, setTimeMachineMode] = useState(false);
-  const [selectedYear, setSelectedYear] = useState(-450);
+  const [selectedYear, setSelectedYear] = useState(-220);
+
+  // Phase 3 Trade Route & Port States
+  const [routeFilters, setRouteFilters] = useState(DEFAULT_ROUTE_FILTERS);
+  const [selectedRoute, setSelectedRoute] = useState(null);
+  const [selectedPort, setSelectedPort] = useState(null);
 
   const [showDynastyModal, setShowDynastyModal] = useState(false);
   const [showQuizModal, setShowQuizModal] = useState(false);
+  const [showCompareModal, setShowCompareModal] = useState(false);
 
   const [showModal, setShowModal] = useState(false);
   const [editingDbId, setEditingDbId] = useState(null);
@@ -131,6 +150,12 @@ export default function App() {
     (j) => activeYear >= j.periodStart && activeYear <= j.periodEnd
   );
 
+  // Combined Route Filtering
+  const filteredRoutes = useMemo(
+    () => filterTradeRoutes(historicalTradeRoutes, { ...routeFilters, activeYear }),
+    [routeFilters, activeYear]
+  );
+
   const handleYearChange = (year) => {
     setSelectedYear(year);
     const targetEraIdx = getEraIndexByYear(year);
@@ -167,7 +192,7 @@ export default function App() {
     setGeoLoading(true);
     try {
       const res = await fetch(
-        `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(geoQuery)}&viewbox=66.0,36.0,99.0,5.0&bounded=1&limit=5`
+        `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(geoQuery)}&limit=5`
       );
       const data = await res.json();
       setGeoResults(data);
@@ -305,11 +330,12 @@ export default function App() {
         isAncientEra={visibleJanapadas.length > 0}
         showJanapadas={showJanapadas}
         setShowJanapadas={setShowJanapadas}
-        onResetView={() => setResetViewCount((c) => c + 1)}
+        onSelectMapView={(preset) => setViewPresetTrigger((prev) => ({ preset, count: prev.count + 1 }))}
         mapStyle={mapStyle}
         setMapStyle={setMapStyle}
         onOpenDynastyModal={() => setShowDynastyModal(true)}
         onOpenQuizModal={() => setShowQuizModal(true)}
+        onOpenCompareModal={() => setShowCompareModal(true)}
       />
 
       {pickFromMap && (
@@ -342,11 +368,47 @@ export default function App() {
           showJanapadas={showJanapadas}
           activeYear={activeYear}
           onFocusCoords={(coords) => setFocusCoords([...coords])}
+          filteredRoutes={filteredRoutes}
+          selectedRoute={selectedRoute}
+          onSelectRoute={(route) => {
+            setSelectedRoute(route);
+            setSelectedPort(null);
+            setSelectedJanapada(null);
+            setFitRouteBounds(route.coords);
+          }}
+          onClearRoute={() => setSelectedRoute(null)}
+          selectedPort={selectedPort}
+          onSelectPort={(port) => {
+            setSelectedPort(port);
+            setSelectedRoute(null);
+            setFocusCoords([port.lat, port.lng]);
+          }}
+          onClearPort={() => setSelectedPort(null)}
+          routeFilters={routeFilters}
+          setRouteFilters={setRouteFilters}
+          onResetFilters={() => setRouteFilters(DEFAULT_ROUTE_FILTERS)}
         />
 
         <HistoricalMap
           mapStyle={mapStyle}
           focusCoords={focusCoords}
+          fitRouteBounds={fitRouteBounds}
+          filteredRoutes={filteredRoutes}
+          selectedRoute={selectedRoute}
+          onSelectRoute={(route) => {
+            setSelectedRoute(route);
+            setSelectedPort(null);
+            setSelectedJanapada(null);
+            setFitRouteBounds(route.coords);
+          }}
+          selectedPort={selectedPort}
+          onSelectPort={(port) => {
+            setSelectedPort(port);
+            setSelectedRoute(null);
+            setFocusCoords([port.lat, port.lng]);
+          }}
+          viewPresetTrigger={viewPresetTrigger}
+          onSelectMapView={(preset) => setViewPresetTrigger((prev) => ({ preset, count: prev.count + 1 }))}
           onSelectPlace={(p) => {
             setSelectedPlace(p);
             setFocusCoords(p.coords);
@@ -354,7 +416,6 @@ export default function App() {
           selectedJanapada={selectedJanapada}
           onSelectJanapada={setSelectedJanapada}
           onClearJanapada={() => setSelectedJanapada(null)}
-          resetViewCount={resetViewCount}
           pickFromMap={pickFromMap}
           onPickLocation={(lat, lng) => {
             setFormData((prev) => ({ ...prev, lat: lat.toFixed(5), lng: lng.toFixed(5) }));
@@ -390,6 +451,17 @@ export default function App() {
       )}
 
       {showQuizModal && <QuizModal onClose={() => setShowQuizModal(false)} />}
+        {showCompareModal && (
+  <TradeComparisonModal
+    onClose={() => setShowCompareModal(false)}
+    onSelectRouteFromCompare={(route) => {
+      setSelectedRoute(route);
+      setSelectedPort(null);
+      setSelectedJanapada(null);
+      setFitRouteBounds(route.coords);
+    }}
+  />
+)}
 
       {/* স্মার্ট অ্যাড / এডিট মডাল */}
       {showModal && (
