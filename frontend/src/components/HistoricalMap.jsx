@@ -42,7 +42,7 @@ function MapClickHandler({ pickMode, onPick }) {
 
 export default function HistoricalMap({
   mapStyle,
-  selectedPlace,
+  focusCoords,
   onSelectPlace,
   selectedJanapada,
   onSelectJanapada,
@@ -80,7 +80,6 @@ export default function HistoricalMap({
   const activeCapital = useMemo(() => getActiveCapitalByYear(activeYear), [activeYear]);
   const isModernAdminEra = activeYear >= 1829;
 
-  // নির্দিষ্ট সালে শহরগুলোর তৎকালীন নাম বের করা
   const activeCities = useMemo(
     () => historicalCities.map((city) => getCityStateByYear(city, activeYear)),
     [activeYear]
@@ -196,7 +195,7 @@ export default function HistoricalMap({
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
 
-        <MapController coords={selectedPlace?.coords} resetTrigger={resetViewCount} />
+        <MapController coords={focusCoords} resetTrigger={resetViewCount} />
         <MapClickHandler pickMode={pickFromMap} onPick={onPickLocation} />
 
         {/* লেয়ার ১: ঐতিহাসিক বিবর্তন অনুযায়ী একীভূত বিভাগীয় সীমানা */}

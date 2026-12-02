@@ -7,6 +7,7 @@ import Navbar from "./components/Navbar";
 import InfoPanel from "./components/InfoPanel";
 import HistoricalMap from "./components/HistoricalMap";
 import Timeline from "./components/Timeline";
+import { DynastyModal, QuizModal } from "./components/ExplorerModals";
 
 import icon from "leaflet/dist/images/marker-icon.png";
 import iconShadow from "leaflet/dist/images/marker-shadow.png";
@@ -27,7 +28,6 @@ function getEraIndexByYear(year) {
   return 5;
 }
 
-// যুগ ও উপ-যুগ অনুযায়ী আনুমানিক সাল নির্ণয়
 function getRepresentativeYear(mainId, subId) {
   const map = {
     "pre-maurya": -450,
@@ -61,6 +61,7 @@ export default function App() {
   const [subEraIdx, setSubEraIdx] = useState(0);
   const [selectedPlace, setSelectedPlace] = useState(historyData[0].subEras[0].places[0]);
   const [selectedJanapada, setSelectedJanapada] = useState(null);
+  const [focusCoords, setFocusCoords] = useState(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [mapStyle, setMapStyle] = useState("clean");
   const [resetViewCount, setResetViewCount] = useState(0);
@@ -68,6 +69,9 @@ export default function App() {
 
   const [timeMachineMode, setTimeMachineMode] = useState(false);
   const [selectedYear, setSelectedYear] = useState(-450);
+
+  const [showDynastyModal, setShowDynastyModal] = useState(false);
+  const [showQuizModal, setShowQuizModal] = useState(false);
 
   const [showModal, setShowModal] = useState(false);
   const [editingDbId, setEditingDbId] = useState(null);
@@ -119,12 +123,10 @@ export default function App() {
   const currentMainEra = eras[mainEraIdx];
   const currentSubEra = currentMainEra.subEras[subEraIdx];
 
-  // বর্তমান সক্রিয় সাল নির্ধারণ
   const activeYear = timeMachineMode
     ? selectedYear
     : getRepresentativeYear(currentMainEra.id, currentSubEra.id);
 
-  // সক্রিয় সাল অনুযায়ী বিদ্যমান জনপদসমূহ
   const visibleJanapadas = ancientJanapadas.filter(
     (j) => activeYear >= j.periodStart && activeYear <= j.periodEnd
   );
@@ -135,7 +137,9 @@ export default function App() {
     if (targetEraIdx !== mainEraIdx) {
       setMainEraIdx(targetEraIdx);
       setSubEraIdx(0);
-      setSelectedPlace(eras[targetEraIdx].subEras[0].places[0]);
+      const nextPlace = eras[targetEraIdx].subEras[0].places[0];
+      setSelectedPlace(nextPlace);
+      setFocusCoords(nextPlace.coords);
       setSelectedJanapada(null);
     }
   };
@@ -143,14 +147,18 @@ export default function App() {
   const handleMainEraChange = (index) => {
     setMainEraIdx(index);
     setSubEraIdx(0);
-    setSelectedPlace(eras[index].subEras[0].places[0]);
+    const nextPlace = eras[index].subEras[0].places[0];
+    setSelectedPlace(nextPlace);
+    setFocusCoords(nextPlace.coords);
     setSelectedJanapada(null);
     setSearchQuery("");
   };
 
   const handleSubEraChange = (index) => {
     setSubEraIdx(index);
-    setSelectedPlace(currentMainEra.subEras[index].places[0]);
+    const nextPlace = currentMainEra.subEras[index].places[0];
+    setSelectedPlace(nextPlace);
+    setFocusCoords(nextPlace.coords);
     setSelectedJanapada(null);
   };
 
@@ -229,7 +237,9 @@ export default function App() {
           setMainEraIdx(mIdx);
           setSubEraIdx(sIdx);
           const targetPlaces = updatedEras[mIdx].subEras[sIdx].places;
-          setSelectedPlace(targetPlaces[targetPlaces.length - 1]);
+          const latest = targetPlaces[targetPlaces.length - 1];
+          setSelectedPlace(latest);
+          setFocusCoords(latest.coords);
           setSelectedJanapada(null);
         }
       }
@@ -247,7 +257,9 @@ export default function App() {
       if (res.ok) {
         const updatedEras = await fetchCustomPlaces();
         if (updatedEras) {
-          setSelectedPlace(updatedEras[mainEraIdx].subEras[subEraIdx].places[0]);
+          const first = updatedEras[mainEraIdx].subEras[subEraIdx].places[0];
+          setSelectedPlace(first);
+          setFocusCoords(first.coords);
         }
       }
     } catch (err) {
@@ -285,6 +297,7 @@ export default function App() {
           setMainEraIdx(item.mIdx);
           setSubEraIdx(item.sIdx);
           setSelectedPlace(item);
+          setFocusCoords(item.coords);
           setSelectedJanapada(null);
           setSearchQuery("");
         }}
@@ -295,6 +308,8 @@ export default function App() {
         onResetView={() => setResetViewCount((c) => c + 1)}
         mapStyle={mapStyle}
         setMapStyle={setMapStyle}
+        onOpenDynastyModal={() => setShowDynastyModal(true)}
+        onOpenQuizModal={() => setShowQuizModal(true)}
       />
 
       {pickFromMap && (
@@ -314,20 +329,28 @@ export default function App() {
           currentMainEra={currentMainEra}
           currentSubEra={currentSubEra}
           selectedPlace={selectedPlace}
-          onSelectPlace={setSelectedPlace}
+          onSelectPlace={(p) => {
+            setSelectedPlace(p);
+            setFocusCoords(p.coords);
+          }}
           selectedJanapada={selectedJanapada}
           onSelectJanapada={setSelectedJanapada}
           onClearJanapada={() => setSelectedJanapada(null)}
           onEditPlace={openEditModal}
           onDeletePlace={handleDeletePlace}
-          isAncientEra={visibleJanapadas.length > 0}
+          visibleJanapadas={visibleJanapadas}
           showJanapadas={showJanapadas}
+          activeYear={activeYear}
+          onFocusCoords={(coords) => setFocusCoords([...coords])}
         />
 
         <HistoricalMap
           mapStyle={mapStyle}
-          selectedPlace={selectedPlace}
-          onSelectPlace={setSelectedPlace}
+          focusCoords={focusCoords}
+          onSelectPlace={(p) => {
+            setSelectedPlace(p);
+            setFocusCoords(p.coords);
+          }}
           selectedJanapada={selectedJanapada}
           onSelectJanapada={setSelectedJanapada}
           onClearJanapada={() => setSelectedJanapada(null)}
@@ -358,6 +381,15 @@ export default function App() {
         selectedYear={selectedYear}
         onYearChange={handleYearChange}
       />
+
+      {showDynastyModal && (
+        <DynastyModal
+          onClose={() => setShowDynastyModal(false)}
+          onJumpToCapital={(coords) => setFocusCoords([...coords])}
+        />
+      )}
+
+      {showQuizModal && <QuizModal onClose={() => setShowQuizModal(false)} />}
 
       {/* স্মার্ট অ্যাড / এডিট মডাল */}
       {showModal && (

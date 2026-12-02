@@ -1,15 +1,24 @@
 import { formatHistoricalYear } from "../utils/dateUtils";
 
-const QUICK_YEARS = [
-  { year: -450, label: "৪৫০ BCE" },
+const CENTURY_MILESTONES = [
+  { year: -500, label: "৫০০ BCE" },
+  { year: -400, label: "৪০০ BCE" },
   { year: -300, label: "৩০০ BCE" },
+  { year: -100, label: "১০০ BCE" },
+  { year: 300, label: "৩০০ CE" },
   { year: 600, label: "৬০০ CE" },
-  { year: 750, label: "৭৫০ CE" },
+  { year: 800, label: "৮০০ CE" },
+  { year: 1000, label: "১০০০ CE" },
   { year: 1204, label: "১২০৪ CE" },
+  { year: 1400, label: "১৪০০ CE" },
   { year: 1610, label: "১৬১০ CE" },
-  { year: 1757, label: "১৭৫৭ CE" },
-  { year: 1952, label: "১৯৫২ CE" },
+  { year: 1704, label: "১৭০৪ CE" },
+  { year: 1772, label: "১৭৭২ CE" },
+  { year: 1829, label: "১৮২৯ CE" },
+  { year: 1905, label: "১৯০৫ CE" },
+  { year: 1947, label: "১৯৪৭ CE" },
   { year: 1971, label: "১৯৭১ CE" },
+  { year: 2015, label: "২০১৫ CE" },
 ];
 
 export default function Timeline({
@@ -24,7 +33,6 @@ export default function Timeline({
   selectedYear,
   onYearChange,
 }) {
-  // Year 0 এড়িয়ে যাওয়ার হ্যান্ডলার
   const handleSliderInput = (e) => {
     let val = Number(e.target.value);
     if (val === 0) val = 1;
@@ -35,8 +43,6 @@ export default function Timeline({
     <footer style={{ background: "var(--bg)", borderTop: "1px solid var(--border)", display: "flex", flexDirection: "column" }}>
       {/* ওপরের বার: মোড সুইচার + উপ-যুগ অথবা ইয়ার স্লাইডার */}
       <div style={{ background: "var(--bg-secondary)", padding: "8px 20px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", flexWrap: "wrap", borderBottom: "1px solid var(--border)" }}>
-        
-        {/* মোড টগল বাটন */}
         <button
           onClick={() => setTimeMachineMode((prev) => !prev)}
           style={{
@@ -54,7 +60,6 @@ export default function Timeline({
         </button>
 
         {!timeMachineMode ? (
-          /* সাধারণ উপ-যুগ বাটনসমূহ */
           <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "8px", flexWrap: "wrap", flex: 1 }}>
             <span style={{ color: "var(--accent)", fontSize: "12px", fontWeight: "bold" }}>↳ উপ-যুগ:</span>
             {currentMainEra.subEras.map((sub, idx) => {
@@ -79,9 +84,8 @@ export default function Timeline({
             })}
           </div>
         ) : (
-          /* ইন্টারঅ্যাক্টিভ টাইম ট্রাভেল স্লাইডার */
           <div style={{ display: "flex", alignItems: "center", gap: "14px", flex: 1, minWidth: "280px" }}>
-            <span style={{ fontSize: "13px", fontWeight: "bold", color: "var(--accent)", minWidth: "155px" }}>
+            <span style={{ fontSize: "13px", fontWeight: "bold", color: "var(--accent)", minWidth: "160px" }}>
               ⏳ {formatHistoricalYear(selectedYear)}
             </span>
             <input
@@ -97,8 +101,8 @@ export default function Timeline({
         )}
       </div>
 
-      {/* নিচের বার: ৬টি প্রধান যুগ অথবা গুরুত্বপূর্ণ সালের শর্টকাট */}
-      <div style={{ padding: "10px 20px", overflowX: "auto" }}>
+      {/* নিচের বার: ৬টি প্রধান যুগ অথবা প্রতি ১০০ বছরের Century Timeline */}
+      <div style={{ padding: "9px 16px", overflowX: "auto" }}>
         {!timeMachineMode ? (
           <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "10px", minWidth: "max-content", margin: "0 auto" }}>
             {eras.map((mEra, index) => {
@@ -123,20 +127,22 @@ export default function Timeline({
             })}
           </div>
         ) : (
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "8px", minWidth: "max-content", margin: "0 auto" }}>
-            <span style={{ fontSize: "11.5px", color: "var(--text-muted)" }}>⚡ দ্রুত জাম্প:</span>
-            {QUICK_YEARS.map((item) => {
-              const isYearActive = Math.abs(selectedYear - item.year) <= 15;
+          <div style={{ display: "flex", alignItems: "center", gap: "6px", minWidth: "max-content", margin: "0 auto" }}>
+            <span style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: "bold", marginRight: "4px" }}>
+              📅 শতাব্দী ও মাইলফলক:
+            </span>
+            {CENTURY_MILESTONES.map((item) => {
+              const isYearActive = Math.abs(selectedYear - item.year) <= 20;
               return (
                 <button
                   key={item.year}
                   onClick={() => onYearChange(item.year)}
                   style={{
-                    padding: "6px 12px",
-                    borderRadius: "8px",
+                    padding: "5px 10px",
+                    borderRadius: "6px",
                     border: isYearActive ? "1px solid var(--accent)" : "1px solid var(--border)",
-                    fontWeight: "bold",
-                    fontSize: "12px",
+                    fontWeight: isYearActive ? "bold" : "normal",
+                    fontSize: "11.5px",
                     background: isYearActive ? "var(--accent)" : "var(--surface)",
                     color: isYearActive ? "var(--bg)" : "var(--text-h)"
                   }}
