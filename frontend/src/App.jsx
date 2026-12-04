@@ -2,6 +2,9 @@ import TradeComparisonModal from "./components/TradeComparisonModal";
 import { useState, useEffect, useMemo } from "react";
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
+import HistoricalAnalyticsModal from "./components/HistoricalAnalyticsModal";
+import PeriodComparisonModal from "./components/PeriodComparisonModal";
+import KnowledgeGraphModal from "./components/KnowledgeGraphModal";
 import { historyData } from "./data/historyData";
 import { ancientJanapadas } from "./data/janapadas";
 import { historicalTradeRoutes } from "./data/mapLayersData";
@@ -10,10 +13,20 @@ import Navbar from "./components/Navbar";
 import InfoPanel from "./components/InfoPanel";
 import HistoricalMap from "./components/HistoricalMap";
 import Timeline from "./components/Timeline";
-import { DynastyModal, QuizModal } from "./components/ExplorerModals";
-
+import EventsExplorerModal from "./components/EventsExplorerModal";
+import { DynastyModal } from "./components/ExplorerModals";
+import CityExplorerModal from "./components/CityExplorerModal";
+import StoryJourneyModal from "./components/StoryJourneyModal";
+import TradeSimulatorModal from "./components/TradeSimulatorModal";
+import GalleryArchiveModal from "./components/GalleryArchiveModal";
+import EnhancedQuizModal from "./components/EnhancedQuizModal";
+import { HISTORICAL_CITIES } from "./data/historicalCities";
+import { HISTORICAL_EVENTS } from "./data/historicalEvents";
+import { HISTORICAL_STORIES } from "./data/historicalStories";
 import icon from "leaflet/dist/images/marker-icon.png";
 import iconShadow from "leaflet/dist/images/marker-shadow.png";
+import HistoricalAssistantModal from "./components/HistoricalAssistantModal";
+
 let DefaultIcon = L.icon({
   iconUrl: icon,
   shadowUrl: iconShadow,
@@ -22,13 +35,38 @@ let DefaultIcon = L.icon({
 });
 L.Marker.prototype.options.icon = DefaultIcon;
 
-function getEraIndexByYear(year) {
-  if (year < 0) return 0;
-  if (year <= 1204) return 1;
-  if (year <= 1757) return 2;
-  if (year <= 1947) return 3;
-  if (year <= 1971) return 4;
-  return 5;
+function getEraAndSubIndexByYear(year, erasList) {
+  let mIdx = 0;
+  if (year < 0) mIdx = 0;
+  else if (year <= 1204) mIdx = 1;
+  else if (year <= 1757) mIdx = 2;
+  else if (year <= 1947) mIdx = 3;
+  else if (year <= 1971) mIdx = 4;
+  else mIdx = 5;
+
+  const subEras = erasList[mIdx]?.subEras || [];
+  let sIdx = 0;
+
+  if (mIdx === 0) {
+    sIdx = year >= -322 && subEras.length > 1 ? 1 : 0;
+  } else if (mIdx === 1) {
+    if (year >= 1097 && subEras.length > 2) sIdx = 2;
+    else if (year >= 750 && subEras.length > 1) sIdx = 1;
+    else sIdx = 0;
+  } else if (mIdx === 2) {
+    if (year >= 1704 && subEras.length > 2) sIdx = 2;
+    else if (year >= 1576 && subEras.length > 1) sIdx = 1;
+    else sIdx = 0;
+  } else if (mIdx === 3) {
+    sIdx = year >= 1858 && subEras.length > 1 ? 1 : 0;
+  } else if (mIdx === 4) {
+    if (year >= 1970 && subEras.length > 3) sIdx = 3;
+    else if (year >= 1966 && subEras.length > 2) sIdx = 2;
+    else if (year >= 1952 && subEras.length > 1) sIdx = 1;
+    else sIdx = 0;
+  }
+
+  return { mIdx, sIdx: Math.min(sIdx, Math.max(0, subEras.length - 1)) };
 }
 
 function getRepresentativeYear(mainId, subId) {
@@ -79,7 +117,8 @@ export default function App() {
   const [viewPresetTrigger, setViewPresetTrigger] = useState({ preset: "local", count: 0 });
   const [fitRouteBounds, setFitRouteBounds] = useState(null);
   const [showJanapadas, setShowJanapadas] = useState(true);
-
+  const [showKnowledgeGraphModal, setShowKnowledgeGraphModal] = useState(false);
+  const [showPeriodComparisonModal, setShowPeriodComparisonModal] = useState(false);
   const [timeMachineMode, setTimeMachineMode] = useState(false);
   const [selectedYear, setSelectedYear] = useState(-220);
 
@@ -87,10 +126,16 @@ export default function App() {
   const [routeFilters, setRouteFilters] = useState(DEFAULT_ROUTE_FILTERS);
   const [selectedRoute, setSelectedRoute] = useState(null);
   const [selectedPort, setSelectedPort] = useState(null);
-
+  const [showAiAssistantModal, setShowAiAssistantModal] = useState(false);
   const [showDynastyModal, setShowDynastyModal] = useState(false);
+  const [showEventsModal, setShowEventsModal] = useState(false);
+  const [showCitiesModal, setShowCitiesModal] = useState(false);
+  const [showStoriesModal, setShowStoriesModal] = useState(false);
+  const [showTradeSimModal, setShowTradeSimModal] = useState(false);
+  const [showGalleryModal, setShowGalleryModal] = useState(false);
   const [showQuizModal, setShowQuizModal] = useState(false);
   const [showCompareModal, setShowCompareModal] = useState(false);
+  const [showAnalyticsModal, setShowAnalyticsModal] = useState(false);
 
   const [showModal, setShowModal] = useState(false);
   const [editingDbId, setEditingDbId] = useState(null);
@@ -156,16 +201,48 @@ export default function App() {
     [routeFilters, activeYear]
   );
 
-  const handleYearChange = (year) => {
-    setSelectedYear(year);
-    const targetEraIdx = getEraIndexByYear(year);
-    if (targetEraIdx !== mainEraIdx) {
-      setMainEraIdx(targetEraIdx);
-      setSubEraIdx(0);
-      const nextPlace = eras[targetEraIdx].subEras[0].places[0];
-      setSelectedPlace(nextPlace);
-      setFocusCoords(nextPlace.coords);
-      setSelectedJanapada(null);
+  const handleYearChange = (yearOrUpdater) => {
+    setSelectedYear((prevYear) => {
+      const nextYear =
+        typeof yearOrUpdater === "function"
+          ? yearOrUpdater(prevYear)
+          : yearOrUpdater;
+
+      const { mIdx, sIdx } = getEraAndSubIndexByYear(nextYear, eras);
+      if (mIdx !== mainEraIdx || sIdx !== subEraIdx) {
+        setMainEraIdx(mIdx);
+        setSubEraIdx(sIdx);
+        const nextPlace = eras[mIdx]?.subEras?.[sIdx]?.places?.[0];
+        if (nextPlace) {
+          setSelectedPlace(nextPlace);
+          setFocusCoords(nextPlace.coords);
+        }
+        setSelectedJanapada(null);
+      }
+      return nextYear;
+    });
+  };
+
+  // যেকোনো মোডাল (Graph, AI Assistant, Cities, Events, Stories) থেকে নির্দিষ্ট স্থানে নির্ভুলভাবে যাওয়ার হেল্পার
+  const jumpToMapLocation = ({ year, coords, name, period, ruler, story }) => {
+    setTimeMachineMode(true);
+    if (year !== undefined && year !== null) {
+      handleYearChange(year);
+    }
+    if (coords && coords.length === 2) {
+      setTimeout(() => {
+        if (name) {
+          setSelectedPlace({
+            name,
+            year: period || `${year}`,
+            ruler: ruler || "ঐতিহাসিক স্থান ও কেন্দ্র",
+            coords: [...coords],
+            story: story || "",
+          });
+        }
+        setSelectedJanapada(null);
+        setFocusCoords([...coords]);
+      }, 60);
     }
   };
 
@@ -197,7 +274,7 @@ export default function App() {
       const data = await res.json();
       setGeoResults(data);
     } catch (err) {
-      alert("লোকেশন খুঁজতে সমস্যা হয়েছে!");
+      alert("লোকেশন খুঁজতে সমস্যা হয়েছে!");
     }
     setGeoLoading(false);
   };
@@ -288,42 +365,104 @@ export default function App() {
         }
       }
     } catch (err) {
-      alert("ডিলিট করতে সমস্যা হয়েছে!");
+      alert("ডিলিট করতে সমস্যা হয়েছে!");
     }
   };
 
-  const searchResults = searchQuery.trim()
-    ? eras.flatMap((mEra, mIdx) =>
-        mEra.subEras.flatMap((sEra, sIdx) =>
-          sEra.places
-            .filter(
-              (p) =>
-                p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                p.ruler.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                p.year.toLowerCase().includes(searchQuery.toLowerCase())
-            )
-            .map((p) => ({
-              ...p,
-              mIdx,
-              sIdx,
-              breadcrumb: `${mEra.mainTitle} > ${sEra.subTitle}`
-            }))
-        )
+  // Phase 4 Stage 8: Unified Historical Search (নগর, ঘটনা, গল্প ও স্থান একসাথে)
+  const searchResults = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return [];
+
+    const placeMatches = eras.flatMap((mEra, mIdx) =>
+      mEra.subEras.flatMap((sEra, sIdx) =>
+        sEra.places
+          .filter(
+            (p) =>
+              p.name.toLowerCase().includes(q) ||
+              p.ruler.toLowerCase().includes(q) ||
+              p.year.toLowerCase().includes(q)
+          )
+          .map((p) => ({
+            ...p,
+            resultType: "place",
+            mIdx,
+            sIdx,
+            breadcrumb: `📍 স্থান • ${mEra.mainTitle} > ${sEra.subTitle}`,
+          }))
       )
-    : [];
+    );
+
+    const cityMatches = HISTORICAL_CITIES.filter(
+      (c) =>
+        c.name.toLowerCase().includes(q) ||
+        c.modernName.toLowerCase().includes(q) ||
+        c.alternativeNames.some((a) => a.toLowerCase().includes(q))
+    ).map((c) => ({
+      resultType: "city",
+      name: c.name,
+      year: c.activePeriods,
+      breadcrumb: `🏛️ ঐতিহাসিক নগর/বন্দর • আধুনিক: ${c.modernName}`,
+      cityData: c,
+    }));
+
+    const eventMatches = HISTORICAL_EVENTS.filter(
+      (e) =>
+        e.title.toLowerCase().includes(q) ||
+        e.locationName.toLowerCase().includes(q) ||
+        e.relatedEntities.some((r) => r.toLowerCase().includes(q))
+    ).map((e) => ({
+      resultType: "event",
+      name: e.title,
+      year: e.date,
+      breadcrumb: `📜 ঐতিহাসিক ঘটনা • ${e.locationName}`,
+      eventData: e,
+    }));
+
+    const storyMatches = HISTORICAL_STORIES.filter(
+      (s) =>
+        s.title.toLowerCase().includes(q) ||
+        s.summary.toLowerCase().includes(q)
+    ).map((s) => ({
+      resultType: "story",
+      name: s.title,
+      year: s.period,
+      breadcrumb: `📖 ইতিহাস যাত্রা • ${s.chapters.length}টি অধ্যায়`,
+      storyData: s,
+    }));
+
+    return [...cityMatches, ...eventMatches, ...storyMatches, ...placeMatches].slice(0, 12);
+  }, [searchQuery, eras]);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100vh", background: "var(--bg)", color: "var(--text)", overflow: "hidden" }}>
       <Navbar
+        onOpenAnalytics={() => setShowAnalyticsModal(true)}
+        onOpenPeriodComparison={() => setShowPeriodComparisonModal(true)}
+        onOpenKnowledgeGraph={() => setShowKnowledgeGraphModal(true)}
+        onOpenAiAssistant={() => setShowAiAssistantModal(true)}
+        onOpenTradeSim={() => setShowTradeSimModal(true)}
+        onOpenGallery={() => setShowGalleryModal(true)}
+        onOpenStories={() => setShowStoriesModal(true)}
+        onOpenCities={() => setShowCitiesModal(true)}
+        onOpenEvents={() => setShowEventsModal(true)}
         searchQuery={searchQuery}
         setSearchQuery={setSearchQuery}
         searchResults={searchResults}
         onSelectSearchResult={(item) => {
-          setMainEraIdx(item.mIdx);
-          setSubEraIdx(item.sIdx);
-          setSelectedPlace(item);
-          setFocusCoords(item.coords);
-          setSelectedJanapada(null);
+          if (item.resultType === "city") {
+            setShowCitiesModal(true);
+          } else if (item.resultType === "event") {
+            setShowEventsModal(true);
+          } else if (item.resultType === "story") {
+            setShowStoriesModal(true);
+          } else {
+            setMainEraIdx(item.mIdx);
+            setSubEraIdx(item.sIdx);
+            setSelectedPlace(item);
+            setFocusCoords(item.coords);
+            setSelectedJanapada(null);
+          }
           setSearchQuery("");
         }}
         openAddModal={openAddModal}
@@ -340,7 +479,7 @@ export default function App() {
 
       {pickFromMap && (
         <div style={{ background: "var(--accent)", color: "var(--bg)", padding: "8px", textAlign: "center", fontWeight: "bold", fontSize: "13px", zIndex: 1500 }}>
-          🎯 ম্যাপের যেকোনো জায়গায় মাউস দিয়ে ক্লিক করে লোকেশন সিলেক্ট করুন!
+          🎯 ম্যাপের যেকোনো জায়গায় মাউস দিয়ে ক্লিক করে লোকেশন সিলেক্ট করুন!
           <button
             onClick={() => { setPickFromMap(false); setShowModal(true); }}
             style={{ marginLeft: "12px", padding: "3px 10px", borderRadius: "4px", border: "none", background: "var(--bg)", color: "var(--text-h)" }}
@@ -450,18 +589,219 @@ export default function App() {
         />
       )}
 
-      {showQuizModal && <QuizModal onClose={() => setShowQuizModal(false)} />}
-        {showCompareModal && (
-  <TradeComparisonModal
-    onClose={() => setShowCompareModal(false)}
-    onSelectRouteFromCompare={(route) => {
-      setSelectedRoute(route);
-      setSelectedPort(null);
-      setSelectedJanapada(null);
-      setFitRouteBounds(route.coords);
-    }}
-  />
-)}
+      {showEventsModal && (
+        <EventsExplorerModal
+          onClose={() => setShowEventsModal(false)}
+          onExploreEventOnMap={(evt) =>
+            jumpToMapLocation({
+              year: evt.startYear,
+              coords: evt.coords,
+              name: evt.title,
+              period: evt.date,
+              ruler: evt.locationName,
+              story: evt.summary,
+            })
+          }
+        />
+      )}
+
+      {showAiAssistantModal && (
+        <HistoricalAssistantModal
+          onClose={() => setShowAiAssistantModal(false)}
+          onNavigateToCity={(city) =>
+            jumpToMapLocation({
+              year: city.peakYear,
+              coords: city.coords,
+              name: city.name,
+              period: city.activePeriods,
+              ruler: `আধুনিক অবস্থান: ${city.modernName}`,
+              story: city.summary,
+            })
+          }
+          onNavigateToEvent={(evt) =>
+            jumpToMapLocation({
+              year: evt.startYear,
+              coords: evt.coords,
+              name: evt.title,
+              period: evt.date,
+              ruler: evt.locationName,
+              story: evt.summary,
+            })
+          }
+          onOpenStoryModal={() => setShowStoriesModal(true)}
+          onSelectTradeRoute={(route) => {
+            setSelectedRoute(route);
+            setSelectedPort(null);
+            setSelectedJanapada(null);
+            setFitRouteBounds(route.coords);
+          }}
+        />
+      )}
+
+      {showKnowledgeGraphModal && (
+        <KnowledgeGraphModal
+          onClose={() => setShowKnowledgeGraphModal(false)}
+          onNavigateToEntityOnMap={(node) =>
+            jumpToMapLocation({
+              year: node.year,
+              coords: node.coords,
+              name: node.label,
+              period: node.period,
+              ruler: "ঐতিহাসিক বাণিজ্য ও প্রশাসন কেন্দ্র",
+              story: node.description,
+            })
+          }
+        />
+      )}
+      {showPeriodComparisonModal && (
+   <PeriodComparisonModal
+     onClose={() => setShowPeriodComparisonModal(false)}
+     onJumpToPeriodYear={(year) => {
+       setTimeMachineMode(true);
+       handleYearChange(year);
+     }}
+   />
+ )}
+ {showAnalyticsModal && (
+   <HistoricalAnalyticsModal
+     onClose={() => setShowAnalyticsModal(false)}
+     onExecuteNLAction={(action) => {
+       if (action.actionType === "OPEN_COMPARISON") {
+         setShowPeriodComparisonModal(true);
+       } else if (action.actionType === "OPEN_GRAPH") {
+         setShowKnowledgeGraphModal(true);
+       } else if (action.actionType === "OPEN_STORY") {
+         setShowStoriesModal(true);
+       } else if (action.actionType === "FOCUS_ROUTE" && action.route) {
+         setTimeMachineMode(true);
+         if (action.year) handleYearChange(action.year);
+         setSelectedRoute(action.route);
+         setSelectedPort(null);
+         setSelectedJanapada(null);
+         setFitRouteBounds(action.route.coords);
+       } else if (action.actionType === "FOCUS_CITY" && action.city) {
+         jumpToMapLocation({
+           year: action.year || action.city.peakYear,
+           coords: action.city.coords,
+           name: action.city.name,
+           period: action.city.activePeriods,
+           ruler: `আধুনিক অবস্থান: ${action.city.modernName}`,
+           story: action.city.summary,
+         });
+       } else if (action.actionType === "FOCUS_EVENT" && action.event) {
+         jumpToMapLocation({
+           year: action.year || action.event.startYear,
+           coords: action.event.coords,
+           name: action.event.title,
+           period: action.event.date,
+           ruler: action.event.locationName,
+           story: action.event.summary,
+         });
+       } else if (action.actionType === "JUMP_YEAR" && action.year !== null) {
+         setTimeMachineMode(true);
+         handleYearChange(action.year);
+       }
+     }}
+   />
+ )}
+
+      {showCitiesModal && (
+        <CityExplorerModal
+          onClose={() => setShowCitiesModal(false)}
+          onNavigateToCityOnMap={(city) =>
+            jumpToMapLocation({
+              year: city.peakYear,
+              coords: city.coords,
+              name: city.name,
+              period: city.activePeriods,
+              ruler: `আধুনিক অবস্থান: ${city.modernName}`,
+              story: city.summary,
+            })
+          }
+          onSelectEventFromCity={(evt) => {
+            setShowCitiesModal(false);
+            jumpToMapLocation({
+              year: evt.startYear,
+              coords: evt.coords,
+              name: evt.title,
+              period: evt.date,
+              ruler: evt.locationName,
+              story: evt.summary,
+            });
+          }}
+        />
+      )}
+
+      {showStoriesModal && (
+        <StoryJourneyModal
+          onClose={() => setShowStoriesModal(false)}
+          onSyncChapterToMap={(chapter) =>
+            jumpToMapLocation({
+              year: chapter.historicalYear,
+              coords: chapter.coords,
+              name: chapter.title,
+              period: `${chapter.historicalYear}`,
+              ruler: "ইতিহাস যাত্রা অধ্যায়",
+              story: chapter.narrative,
+            })
+          }
+        />
+      )}
+
+      {showTradeSimModal && (
+        <TradeSimulatorModal
+          onClose={() => setShowTradeSimModal(false)}
+          onVisualizeJourneyOnMap={(sim, stop) => {
+            setTimeMachineMode(true);
+            handleYearChange(sim.year);
+            const routeCoords = sim.stops.map((st) => st.coords);
+            setTimeout(() => {
+              if (stop?.coords) {
+                setSelectedPlace({
+                  name: stop.name,
+                  year: sim.period,
+                  ruler: stop.role,
+                  coords: [...stop.coords],
+                  story: stop.note,
+                });
+                setFocusCoords([...stop.coords]);
+              } else if (routeCoords.length >= 2) {
+                setFitRouteBounds(routeCoords);
+              }
+            }, 60);
+          }}
+        />
+      )}
+
+      {showGalleryModal && (
+        <GalleryArchiveModal
+          onClose={() => setShowGalleryModal(false)}
+          onExploreArtifactOnMap={(item) =>
+            jumpToMapLocation({
+              year: item.year,
+              coords: item.coords,
+              name: item.title,
+              period: item.period,
+              ruler: item.locationName,
+              story: item.description,
+            })
+          }
+        />
+      )}
+
+      {showQuizModal && <EnhancedQuizModal onClose={() => setShowQuizModal(false)} />}
+
+      {showCompareModal && (
+        <TradeComparisonModal
+          onClose={() => setShowCompareModal(false)}
+          onSelectRouteFromCompare={(route) => {
+            setSelectedRoute(route);
+            setSelectedPort(null);
+            setSelectedJanapada(null);
+            setFitRouteBounds(route.coords);
+          }}
+        />
+      )}
 
       {/* স্মার্ট অ্যাড / এডিট মডাল */}
       {showModal && (
@@ -473,7 +813,7 @@ export default function App() {
 
             <div style={{ background: "var(--bg-secondary)", padding: "10px", borderRadius: "8px", border: "1px solid var(--border)" }}>
               <label style={{ fontSize: "12px", fontWeight: "bold", color: "var(--text-h)", display: "block", marginBottom: "5px" }}>
-                🌐 জায়গার নাম লিখে ম্যাপের পয়েন্ট খুঁজুন (অথবা ম্যাপে ক্লিক করুন):
+                🌐 জায়গার নাম লিখে ম্যাপের পয়েন্ট খুঁজুন (অথবা ম্যাপে ক্লিক করুন):
               </label>
               <div style={{ display: "flex", gap: "6px" }}>
                 <input
@@ -522,7 +862,7 @@ export default function App() {
               )}
 
               <div style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "6px" }}>
-                ✅ নির্বাচিত পয়েন্ট: <strong style={{ color: "var(--text-h)" }}>Lat: {formData.lat}, Lng: {formData.lng}</strong>
+                ✅ নির্বাচিত পয়েন্ট: <strong style={{ color: "var(--text-h)" }}>Lat: {formData.lat}, Lng: {formData.lng}</strong>
               </div>
             </div>
 

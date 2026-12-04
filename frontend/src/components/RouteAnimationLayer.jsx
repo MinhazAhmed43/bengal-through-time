@@ -2,11 +2,21 @@ import { useState, useEffect, useMemo, useRef } from "react";
 import { Polyline, Marker, Tooltip } from "react-leaflet";
 import L from "leaflet";
 
-function createVehicleIcon(routeType) {
-  const emoji =
-    routeType === "maritime" ? "🚢" : routeType === "riverine" ? "🚤" : "🐪";
+function getVehicleEmoji(route) {
+  if (!route) return "🚢";
+  if (route.routeType === "maritime") return "🚢";
+  if (route.routeType === "riverine") {
+    return route.startYear >= 1840 && route.startYear < 1947 ? "⛴️" : "🚤";
+  }
+  // স্থলপথ (Overland): সাল অনুযায়ী বাহন পরিবর্তন
+  if (route.startYear >= 1947) return "🚛"; // আধুনিক ট্রাক/গাড়ি
+  if (route.startYear >= 1850) return "🚂"; // ব্রিটিশ রেল যুগ
+  return "🐪"; // প্রাচীন ও মুঘল স্থল কাফেলা
+}
+
+function createVehicleIcon(emoji) {
   return L.divIcon({
-    html: `<div style="font-size: 24px; filter: drop-shadow(0 2px 6px rgba(0,0,0,0.85)); transform: translate(-50%, -50%);">${emoji}</div>`,
+    html: `<div style="font-size: 26px; filter: drop-shadow(0 2px 6px rgba(0,0,0,0.85)); transform: translate(-50%, -50%);">${emoji}</div>`,
     className: "custom-vehicle-marker",
     iconSize: [28, 28],
     iconAnchor: [0, 0],
@@ -65,14 +75,13 @@ function interpolatePath(waypoints, progress) {
   };
 }
 
-export default function RouteAnimationLayer({ selectedRoute }) {
+export default function RouteAnimationLayer({ selectedRoute, onCloseAnimation }) {
   const [isPlaying, setIsPlaying] = useState(false);
   const [progress, setProgress] = useState(0);
-  const [speed, setSpeed] = useState(1); // 0.5, 1, 2
+  const [speed, setSpeed] = useState(1);
   const reqRef = useRef(null);
   const lastTimeRef = useRef(null);
 
-  // নতুন রুট সিলেক্ট করলে অ্যানিমেশন রিসেট হবে
   useEffect(() => {
     setIsPlaying(false);
     setProgress(0);
@@ -109,10 +118,8 @@ export default function RouteAnimationLayer({ selectedRoute }) {
     };
   }, [isPlaying, speed]);
 
-  const vehicleIcon = useMemo(
-    () => (selectedRoute ? createVehicleIcon(selectedRoute.routeType) : null),
-    [selectedRoute?.routeType]
-  );
+  const vehicleEmoji = useMemo(() => getVehicleEmoji(selectedRoute), [selectedRoute]);
+  const vehicleIcon = useMemo(() => createVehicleIcon(vehicleEmoji), [vehicleEmoji]);
 
   const { currentPos, traveledCoords } = useMemo(() => {
     if (!selectedRoute?.coords) return { currentPos: null, traveledCoords: [] };
@@ -127,7 +134,6 @@ export default function RouteAnimationLayer({ selectedRoute }) {
 
   return (
     <>
-      {/* অ্যানিমেটেড ট্র্যাভেলড পাথ */}
       {progress > 0 && traveledCoords.length >= 2 && (
         <Polyline
           positions={traveledCoords}
@@ -139,7 +145,6 @@ export default function RouteAnimationLayer({ selectedRoute }) {
         />
       )}
 
-      {/* চলমান বাহন (জাহাজ / নৌকা / কাফেলা) */}
       {currentPos && vehicleIcon && (
         <Marker position={currentPos} icon={vehicleIcon} zIndexOffset={2000}>
           <Tooltip direction="top" offset={[0, -14]}>
@@ -148,47 +153,48 @@ export default function RouteAnimationLayer({ selectedRoute }) {
         </Marker>
       )}
 
-      {/* ম্যাপের নিচে ভাসমান অ্যানিমেশন কন্ট্রোল বার */}
+      {/* ওপরে মাঝখানে ভাসমান অ্যানিমেশন কন্ট্রোল বার (বন্ধ করার X বাটনসহ) */}
+     {/* নিচে মাঝখানে স্লিম অ্যানিমেশন কন্ট্রোল বার */}
       <div
         style={{
           position: "absolute",
-          bottom: "22px",
+          bottom: "14px",
           left: "50%",
           transform: "translateX(-50%)",
           zIndex: 1200,
-          background: "rgba(15, 23, 42, 0.95)",
+          background: "rgba(15, 23, 42, 0.94)",
           backdropFilter: "blur(8px)",
           border: "1px solid var(--accent)",
-          borderRadius: "12px",
-          padding: "10px 16px",
-          boxShadow: "0 8px 24px rgba(0,0,0,0.6)",
+          borderRadius: "10px",
+          padding: "7px 12px",
+          boxShadow: "0 6px 20px rgba(0,0,0,0.6)",
           display: "flex",
           flexDirection: "column",
-          gap: "6px",
-          minWidth: "340px",
-          maxWidth: "90vw",
+          gap: "4px",
+          width: "310px",
+          maxWidth: "85vw",
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px" }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px" }}>
           <span style={{ fontSize: "12px", fontWeight: "bold", color: "var(--accent)" }}>
-            {selectedRoute.routeType === "maritime" ? "🚢 সমুদ্রযাত্রা" : selectedRoute.routeType === "riverine" ? "🚤 নদীযাত্রা" : "🐪 স্থলযাত্রা"} অ্যানিমেশন
+            {vehicleEmoji} {selectedRoute.routeType === "maritime" ? "সমুদ্রযাত্রা" : selectedRoute.routeType === "riverine" ? "নদীযাত্রা" : "স্থলযাত্রা"} অ্যানিমেশন
           </span>
 
-          <div style={{ display: "flex", gap: "5px" }}>
+          <div style={{ display: "flex", gap: "5px", alignItems: "center" }}>
             {!isPlaying ? (
               <button
                 onClick={() => {
                   if (progress >= 1) setProgress(0);
                   setIsPlaying(true);
                 }}
-                style={{ padding: "4px 10px", borderRadius: "6px", border: "none", background: "var(--success)", color: "var(--bg)", fontWeight: "bold", fontSize: "11.5px" }}
+                style={{ padding: "4px 10px", borderRadius: "6px", border: "none", background: "var(--success)", color: "var(--bg)", fontWeight: "bold", fontSize: "11.5px", cursor: "pointer" }}
               >
-                {progress > 0 && progress < 1 ? "▶ Resume" : "▶ Play Route"}
+                {progress > 0 && progress < 1 ? "▶ Resume" : "▶ Play"}
               </button>
             ) : (
               <button
                 onClick={() => setIsPlaying(false)}
-                style={{ padding: "4px 10px", borderRadius: "6px", border: "none", background: "#f59e0b", color: "#0f172a", fontWeight: "bold", fontSize: "11.5px" }}
+                style={{ padding: "4px 10px", borderRadius: "6px", border: "none", background: "#f59e0b", color: "#0f172a", fontWeight: "bold", fontSize: "11.5px", cursor: "pointer" }}
               >
                 ⏸ Pause
               </button>
@@ -199,14 +205,25 @@ export default function RouteAnimationLayer({ selectedRoute }) {
                 setIsPlaying(false);
                 setProgress(0);
               }}
-              style={{ padding: "4px 9px", borderRadius: "6px", border: "1px solid var(--border)", background: "var(--surface)", color: "var(--text-h)", fontSize: "11.5px" }}
+              style={{ padding: "4px 8px", borderRadius: "6px", border: "1px solid var(--border)", background: "var(--surface)", color: "var(--text-h)", fontSize: "11.5px", cursor: "pointer" }}
             >
               ↺ Replay
+            </button>
+
+            <button
+              onClick={() => {
+                setIsPlaying(false);
+                setProgress(0);
+                if (onCloseAnimation) onCloseAnimation();
+              }}
+              title="অ্যানিমেশন বন্ধ করুন"
+              style={{ padding: "4px 8px", borderRadius: "6px", border: "1px solid rgba(239,68,68,0.5)", background: "rgba(239,68,68,0.18)", color: "#fca5a5", fontWeight: "bold", fontSize: "11.5px", cursor: "pointer" }}
+            >
+              ✕
             </button>
           </div>
         </div>
 
-        {/* প্রোগ্রেস স্লাইডার ও স্পিড কন্ট্রোল */}
         <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
           <input
             type="range"
@@ -236,6 +253,7 @@ export default function RouteAnimationLayer({ selectedRoute }) {
                   background: speed === s.val ? "var(--accent-bg)" : "transparent",
                   color: speed === s.val ? "var(--accent)" : "var(--text-muted)",
                   fontSize: "10.5px",
+                  cursor: "pointer"
                 }}
               >
                 {s.label}

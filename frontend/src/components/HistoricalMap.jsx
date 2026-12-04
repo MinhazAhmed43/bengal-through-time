@@ -3,6 +3,7 @@ import { MapContainer, TileLayer, Marker, Popup, Polygon, Polyline, CircleMarker
 import { getEffectiveDivision, getActiveCapitalByYear } from "../data/administrativeHistory";
 import { historicalCities, getCityStateByYear } from "../data/historicalPlaceNames";
 import { getVisiblePortsForRoutes } from "../utils/routeUtils";
+import { formatHistoricalYear } from "../utils/dateUtils";
 import RouteAnimationLayer from "./RouteAnimationLayer";
 
 const VIEW_PRESETS = {
@@ -52,18 +53,18 @@ function getRouteStyle(category, isSelected) {
   };
 }
 
-function MapController({ coords, fitRouteBounds, viewPresetTrigger }) {
+function MapController({ coords, fitRouteBounds, viewPresetTrigger, lockCamera }) {
   const map = useMap();
 
   useEffect(() => {
-    if (coords) {
-      map.flyTo(coords, 9, { duration: 1.4 });
+    if (coords && !lockCamera) {
+      map.flyTo(coords, 9, { duration: 1.2 });
     }
-  }, [coords, map]);
+  }, [coords, lockCamera, map]);
 
   useEffect(() => {
     if (fitRouteBounds && fitRouteBounds.length >= 2) {
-      map.flyToBounds(fitRouteBounds, { padding: [55, 55], maxZoom: 7, duration: 1.5 });
+      map.flyToBounds(fitRouteBounds, { padding: [55, 55], maxZoom: 7, duration: 1.2 });
     }
   }, [fitRouteBounds, map]);
 
@@ -71,7 +72,7 @@ function MapController({ coords, fitRouteBounds, viewPresetTrigger }) {
     if (viewPresetTrigger && viewPresetTrigger.count > 0 && viewPresetTrigger.preset) {
       const target = VIEW_PRESETS[viewPresetTrigger.preset];
       if (target?.bounds) {
-        map.flyToBounds(target.bounds, { padding: [30, 30], duration: 1.4 });
+        map.flyToBounds(target.bounds, { padding: [30, 30], duration: 1.2 });
       }
     }
   }, [viewPresetTrigger, map]);
@@ -115,12 +116,15 @@ export default function HistoricalMap({
 }) {
   const [bdGeoJson, setBdGeoJson] = useState(null);
   const [isLegendMinimized, setIsLegendMinimized] = useState(false);
+  const [eraBaseMode, setEraBaseMode] = useState("then");
+  const [lockCamera, setLockCamera] = useState(true);
+  
   const [layers, setLayers] = useState({
     tradeRoutes: true,
     tradePorts: true,
-    historicalNames: true,
+    historicalNames: false,
     showModernComparison: true,
-    divisions: true,
+    divisions: false,
     mainCapital: true,
     janapadaCapitals: true,
   });
@@ -151,6 +155,72 @@ export default function HistoricalMap({
 
   return (
     <main style={{ flex: 1, position: "relative", cursor: pickFromMap ? "crosshair" : "grab" }}>
+      {/* ম্যাপের ওপর বাম কোণায় "তখন / এখন" সুইচ বাটন */}
+      <div
+        style={{
+          position: "absolute",
+          top: "14px",
+          left: "54px",
+          zIndex: 1000,
+          display: "flex",
+          background: "rgba(15, 23, 42, 0.94)",
+          padding: "4px",
+          borderRadius: "10px",
+          border: "1px solid var(--border)",
+          boxShadow: "var(--shadow)",
+          gap: "4px"
+        }}
+      >
+        <button
+          onClick={() => setEraBaseMode("then")}
+          title="আধুনিক সীমানা ও হিজিবিজি লেখা ছাড়া পরিষ্কার ঐতিহাসিক ম্যাপ"
+          style={{
+            padding: "6px 14px",
+            borderRadius: "7px",
+            border: "none",
+            background: eraBaseMode === "then" ? "var(--accent)" : "transparent",
+            color: eraBaseMode === "then" ? "var(--bg)" : "var(--text-h)",
+            fontWeight: "bold",
+            fontSize: "12.5px",
+            cursor: "pointer"
+          }}
+        >
+          তখন (পরিষ্কার)
+        </button>
+        <button
+          onClick={() => setEraBaseMode("now")}
+          title="আধুনিক সীমানা ও বাংলায় শহরের নামসহ ম্যাপ"
+          style={{
+            padding: "6px 14px",
+            borderRadius: "7px",
+            border: "none",
+            background: eraBaseMode === "now" ? "var(--accent)" : "transparent",
+            color: eraBaseMode === "now" ? "var(--bg)" : "var(--text-h)",
+            fontWeight: "bold",
+            fontSize: "12.5px",
+            cursor: "pointer"
+          }}
+        >
+          এখন (আধুনিক বাংলা)
+        </button>
+        <button
+          onClick={() => setLockCamera((prev) => !prev)}
+          title="চালু থাকলে সময় বদলালেও ম্যাপ নিজের জায়গা থেকে নড়বে না"
+          style={{
+            padding: "6px 12px",
+            borderRadius: "7px",
+            border: lockCamera ? "1px solid var(--accent)" : "none",
+            background: lockCamera ? "var(--accent-bg)" : "transparent",
+            color: lockCamera ? "var(--accent)" : "var(--text-h)",
+            fontWeight: "bold",
+            fontSize: "12px",
+            cursor: "pointer"
+          }}
+        >
+          {lockCamera ? "🔒 ম্যাপ স্থির" : "🔓 অটো-ফোকাস"}
+        </button>
+      </div>
+
       {/* মিনিমাইজযোগ্য ম্যাপ লেয়ার কন্ট্রোল ও রুট লিজেন্ড প্যানেল */}
       <div
         style={{
@@ -301,7 +371,43 @@ export default function HistoricalMap({
         )}
       </div>
 
-      {/* বাংলা ভাষার গ্লোবাল ম্যাপ কন্টেইনার */}
+      {/* নিচে বাম কোণায়: কম্প্যাক্ট সাল ও তৎকালীন শাসকের নাম ব্যাজ */}
+      <div
+        style={{
+          position: "absolute",
+          bottom: "14px",
+          left: "14px",
+          zIndex: 1000,
+          background: "rgba(15, 23, 42, 0.9)",
+          backdropFilter: "blur(6px)",
+          border: "1px solid var(--border)",
+          borderLeft: "3px solid var(--accent)",
+          borderRadius: "8px",
+          padding: "6px 11px",
+          boxShadow: "var(--shadow)",
+          pointerEvents: "none",
+          maxWidth: "225px"
+        }}
+      >
+        <div style={{ fontSize: "15px", fontWeight: "800", color: "var(--accent)", lineHeight: "1.2" }}>
+          {formatHistoricalYear(activeYear)}
+        </div>
+        {activeCapital && (
+          <div style={{ marginTop: "3px", fontSize: "11px", color: "var(--text-h)", fontWeight: "bold", lineHeight: "1.3" }}>
+            👑 {activeCapital.regime}
+          </div>
+        )}
+        {activeCapital && (
+          <div style={{ fontSize: "10px", color: "var(--text-muted)", marginTop: "1px" }}>
+            🏛️ কেন্দ্র: {activeCapital.city.split("(")[0].trim()}
+          </div>
+        )}
+      </div>
+
+      {/* নিচে ডান কোণায়: কম্প্যাক্ট রঙের নির্দেশিকা */}
+
+
+      {/* গ্লোবাল ম্যাপ কন্টেইনার */}
       <MapContainer
         className={mapStyle === "vintage" ? "vintage-map-tiles" : "clean-map-tiles"}
         center={BANGLADESH_CENTER}
@@ -311,15 +417,25 @@ export default function HistoricalMap({
         worldCopyJump={true}
         style={{ height: "100%", width: "100%", background: "#0f172a" }}
       >
-        <TileLayer
-          attribution='&copy; Google Maps (বাংলা)'
-          url="https://mt1.google.com/vt/lyrs=m&hl=bn&x={x}&y={y}&z={z}"
-        />
+        {eraBaseMode === "then" ? (
+          <TileLayer
+            key="tile-then-clean"
+            attribution='&copy; Google Maps'
+            url="https://mt1.google.com/vt/lyrs=m&hl=bn&apistyle=s.e:l|p.v:off,s.t:road|p.v:off,s.t:poi|p.v:off,s.t:transit|p.v:off&x={x}&y={y}&z={z}"
+          />
+        ) : (
+          <TileLayer
+            key="tile-now-bangla"
+            attribution='&copy; Google Maps (বাংলা)'
+            url="https://mt1.google.com/vt/lyrs=m&hl=bn&x={x}&y={y}&z={z}"
+          />
+        )}
 
         <MapController
           coords={focusCoords}
           fitRouteBounds={fitRouteBounds}
           viewPresetTrigger={viewPresetTrigger}
+          lockCamera={lockCamera}
         />
         <MapClickHandler pickMode={pickFromMap} onPick={onPickLocation} />
 
@@ -586,7 +702,10 @@ export default function HistoricalMap({
           </Marker>
         ))}
 
-        <RouteAnimationLayer selectedRoute={selectedRoute} />
+        <RouteAnimationLayer
+          selectedRoute={selectedRoute}
+          onCloseAnimation={() => onSelectRoute && onSelectRoute(null)}
+        />
       </MapContainer>
     </main>
   );
