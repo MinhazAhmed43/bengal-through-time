@@ -1,10 +1,7 @@
-import TradeComparisonModal from "./components/TradeComparisonModal";
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, lazy, Suspense } from "react";
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
-import HistoricalAnalyticsModal from "./components/HistoricalAnalyticsModal";
-import PeriodComparisonModal from "./components/PeriodComparisonModal";
-import KnowledgeGraphModal from "./components/KnowledgeGraphModal";
+import { buildApiUrl } from "./config/apiConfig";
 import { historyData } from "./data/historyData";
 import { ancientJanapadas } from "./data/janapadas";
 import { historicalTradeRoutes } from "./data/mapLayersData";
@@ -13,20 +10,30 @@ import Navbar from "./components/Navbar";
 import InfoPanel from "./components/InfoPanel";
 import HistoricalMap from "./components/HistoricalMap";
 import Timeline from "./components/Timeline";
-import EventsExplorerModal from "./components/EventsExplorerModal";
-import { DynastyModal } from "./components/ExplorerModals";
-import CityExplorerModal from "./components/CityExplorerModal";
-import StoryJourneyModal from "./components/StoryJourneyModal";
-import TradeSimulatorModal from "./components/TradeSimulatorModal";
-import GalleryArchiveModal from "./components/GalleryArchiveModal";
-import EnhancedQuizModal from "./components/EnhancedQuizModal";
 import { HISTORICAL_CITIES } from "./data/historicalCities";
 import { HISTORICAL_EVENTS } from "./data/historicalEvents";
 import { HISTORICAL_STORIES } from "./data/historicalStories";
 import icon from "leaflet/dist/images/marker-icon.png";
 import iconShadow from "leaflet/dist/images/marker-shadow.png";
-import HistoricalAssistantModal from "./components/HistoricalAssistantModal";
-import LearningAndVerificationModal from "./components/LearningAndVerificationModal";
+
+// Stage 4: Code Splitting (প্রয়োজন হলেই কেবল মোডালগুলো লোড হবে, শুরুতে পেজ দ্রুত খুলবে)
+const PlatformOverviewModal = lazy(() => import("./components/PlatformOverviewModal"));
+const EventsExplorerModal = lazy(() => import("./components/EventsExplorerModal"));
+const DynastyModal = lazy(() =>
+  import("./components/ExplorerModals").then((m) => ({ default: m.DynastyModal }))
+);
+const CityExplorerModal = lazy(() => import("./components/CityExplorerModal"));
+const StoryJourneyModal = lazy(() => import("./components/StoryJourneyModal"));
+const TradeSimulatorModal = lazy(() => import("./components/TradeSimulatorModal"));
+const GalleryArchiveModal = lazy(() => import("./components/GalleryArchiveModal"));
+const EnhancedQuizModal = lazy(() => import("./components/EnhancedQuizModal"));
+const TradeComparisonModal = lazy(() => import("./components/TradeComparisonModal"));
+const HistoricalAssistantModal = lazy(() => import("./components/HistoricalAssistantModal"));
+const KnowledgeGraphModal = lazy(() => import("./components/KnowledgeGraphModal"));
+const PeriodComparisonModal = lazy(() => import("./components/PeriodComparisonModal"));
+const HistoricalAnalyticsModal = lazy(() => import("./components/HistoricalAnalyticsModal"));
+const LearningAndVerificationModal = lazy(() => import("./components/LearningAndVerificationModal"));
+
 let DefaultIcon = L.icon({
   iconUrl: icon,
   shadowUrl: iconShadow,
@@ -122,10 +129,11 @@ export default function App() {
   const [timeMachineMode, setTimeMachineMode] = useState(false);
   const [selectedYear, setSelectedYear] = useState(-220);
 
-  // Phase 3 Trade Route & Port States
+  // Phase 3 & 4 Modal States
   const [routeFilters, setRouteFilters] = useState(DEFAULT_ROUTE_FILTERS);
   const [selectedRoute, setSelectedRoute] = useState(null);
   const [selectedPort, setSelectedPort] = useState(null);
+  const [showOverviewModal, setShowOverviewModal] = useState(false);
   const [showAiAssistantModal, setShowAiAssistantModal] = useState(false);
   const [showDynastyModal, setShowDynastyModal] = useState(false);
   const [showEventsModal, setShowEventsModal] = useState(false);
@@ -153,12 +161,12 @@ export default function App() {
     ruler: "",
     lat: "23.6238",
     lng: "90.5000",
-    story: ""
+    story: "",
   });
 
   const fetchCustomPlaces = async () => {
     try {
-      const res = await fetch("http://127.0.0.1:8000/api/custom-places");
+      const res = await fetch(buildApiUrl("/api/custom-places"));
       if (!res.ok) return;
       const customPlaces = await res.json();
 
@@ -170,14 +178,14 @@ export default function App() {
             ...sEra.places,
             ...customPlaces.filter(
               (cp) => cp.main_era_id === mEra.id && cp.sub_era_id === sEra.id
-            )
-          ]
-        }))
+            ),
+          ],
+        })),
       }));
       setEras(merged);
       return merged;
-    } catch (err) {
-      console.log("Backend offline");
+    } catch {
+      console.log("Backend offline — running with built-in historical dataset");
     }
   };
 
@@ -196,7 +204,6 @@ export default function App() {
     (j) => activeYear >= j.periodStart && activeYear <= j.periodEnd
   );
 
-  // Combined Route Filtering
   const filteredRoutes = useMemo(
     () => filterTradeRoutes(historicalTradeRoutes, { ...routeFilters, activeYear }),
     [routeFilters, activeYear]
@@ -224,7 +231,6 @@ export default function App() {
     });
   };
 
-  // যেকোনো মোডাল (Graph, AI Assistant, Cities, Events, Stories) থেকে নির্দিষ্ট স্থানে নির্ভুলভাবে যাওয়ার হেল্পার
   const jumpToMapLocation = ({ year, coords, name, period, ruler, story }) => {
     setTimeMachineMode(true);
     if (year !== undefined && year !== null) {
@@ -274,7 +280,7 @@ export default function App() {
       );
       const data = await res.json();
       setGeoResults(data);
-    } catch (err) {
+    } catch {
       alert("লোকেশন খুঁজতে সমস্যা হয়েছে!");
     }
     setGeoLoading(false);
@@ -292,7 +298,7 @@ export default function App() {
       ruler: "",
       lat: "23.6238",
       lng: "90.5000",
-      story: ""
+      story: "",
     });
     setShowModal(true);
   };
@@ -309,7 +315,7 @@ export default function App() {
       ruler: place.ruler,
       lat: place.coords[0].toString(),
       lng: place.coords[1].toString(),
-      story: place.story
+      story: place.story,
     });
     setShowModal(true);
   };
@@ -317,8 +323,8 @@ export default function App() {
   const handleSavePlace = async (e) => {
     e.preventDefault();
     const url = editingDbId
-      ? `http://127.0.0.1:8000/api/custom-places/${editingDbId}`
-      : "http://127.0.0.1:8000/api/custom-places";
+      ? buildApiUrl(`/api/custom-places/${editingDbId}`)
+      : buildApiUrl("/api/custom-places");
     const method = editingDbId ? "PUT" : "POST";
 
     try {
@@ -328,8 +334,8 @@ export default function App() {
         body: JSON.stringify({
           ...formData,
           lat: parseFloat(formData.lat),
-          lng: parseFloat(formData.lng)
-        })
+          lng: parseFloat(formData.lng),
+        }),
       });
       if (res.ok) {
         const updatedEras = await fetchCustomPlaces();
@@ -346,16 +352,16 @@ export default function App() {
           setSelectedJanapada(null);
         }
       }
-    } catch (err) {
-      alert("❌ Python ব্যাকএন্ড সার্ভার চালু আছে কি না চেক করুন!");
+    } catch {
+      alert("❌ ব্যাকএন্ড সার্ভার চালু আছে কি না চেক করুন!");
     }
   };
 
   const handleDeletePlace = async (db_id) => {
     if (!window.confirm("আপনি কি নিশ্চিতভাবে এই স্থানটি ডাটাবেস থেকে মুছে ফেলতে চান?")) return;
     try {
-      const res = await fetch(`http://127.0.0.1:8000/api/custom-places/${db_id}`, {
-        method: "DELETE"
+      const res = await fetch(buildApiUrl(`/api/custom-places/${db_id}`), {
+        method: "DELETE",
       });
       if (res.ok) {
         const updatedEras = await fetchCustomPlaces();
@@ -365,12 +371,11 @@ export default function App() {
           setFocusCoords(first.coords);
         }
       }
-    } catch (err) {
+    } catch {
       alert("ডিলিট করতে সমস্যা হয়েছে!");
     }
   };
 
-  // Phase 4 Stage 8: Unified Historical Search (নগর, ঘটনা, গল্প ও স্থান একসাথে)
   const searchResults = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return [];
@@ -436,8 +441,12 @@ export default function App() {
   }, [searchQuery, eras]);
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", height: "100vh", background: "var(--bg)", color: "var(--text)", overflow: "hidden" }}>
+    <div
+      className="btt-app-shell"
+      style={{ display: "flex", flexDirection: "column", height: "100vh", background: "var(--bg)", color: "var(--text)", overflow: "hidden" }}
+    >
       <Navbar
+        onOpenOverview={() => setShowOverviewModal(true)}
         onOpenLearningHub={() => setShowLearningHubModal(true)}
         onOpenAnalytics={() => setShowAnalyticsModal(true)}
         onOpenPeriodComparison={() => setShowPeriodComparisonModal(true)}
@@ -491,7 +500,7 @@ export default function App() {
         </div>
       )}
 
-      <div style={{ display: "flex", flex: 1, overflow: "hidden" }}>
+      <div className="btt-main-workspace" style={{ display: "flex", flex: 1, overflow: "hidden" }}>
         <InfoPanel
           currentMainEra={currentMainEra}
           currentSubEra={currentSubEra}
@@ -584,239 +593,266 @@ export default function App() {
         onYearChange={handleYearChange}
       />
 
-      {showDynastyModal && (
-        <DynastyModal
-          onClose={() => setShowDynastyModal(false)}
-          onJumpToCapital={(coords) => setFocusCoords([...coords])}
-        />
-      )}
+      <Suspense
+        fallback={
+          <div style={{ position: "fixed", inset: 0, zIndex: 2900, background: "rgba(9,14,26,0.75)", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--accent)", fontWeight: "bold" }}>
+            ⏳ ঐতিহাসিক মডিউল লোড হচ্ছে...
+          </div>
+        }
+      >
+        {showOverviewModal && (
+          <PlatformOverviewModal
+            onClose={() => setShowOverviewModal(false)}
+            onOpenStories={() => setShowStoriesModal(true)}
+            onOpenEvents={() => setShowEventsModal(true)}
+            onOpenCities={() => setShowCitiesModal(true)}
+            onOpenTradeSim={() => setShowTradeSimModal(true)}
+            onOpenGallery={() => setShowGalleryModal(true)}
+            onOpenQuiz={() => setShowQuizModal(true)}
+            onOpenAiAssistant={() => setShowAiAssistantModal(true)}
+            onOpenKnowledgeGraph={() => setShowKnowledgeGraphModal(true)}
+            onOpenPeriodComparison={() => setShowPeriodComparisonModal(true)}
+            onOpenLearningHub={() => setShowLearningHubModal(true)}
+          />
+        )}
 
-      {showEventsModal && (
-        <EventsExplorerModal
-          onClose={() => setShowEventsModal(false)}
-          onExploreEventOnMap={(evt) =>
-            jumpToMapLocation({
-              year: evt.startYear,
-              coords: evt.coords,
-              name: evt.title,
-              period: evt.date,
-              ruler: evt.locationName,
-              story: evt.summary,
-            })
-          }
-        />
-      )}
+        {showDynastyModal && (
+          <DynastyModal
+            onClose={() => setShowDynastyModal(false)}
+            onJumpToCapital={(coords) => setFocusCoords([...coords])}
+          />
+        )}
 
-      {showAiAssistantModal && (
-        <HistoricalAssistantModal
-          onClose={() => setShowAiAssistantModal(false)}
-          onNavigateToCity={(city) =>
-            jumpToMapLocation({
-              year: city.peakYear,
-              coords: city.coords,
-              name: city.name,
-              period: city.activePeriods,
-              ruler: `আধুনিক অবস্থান: ${city.modernName}`,
-              story: city.summary,
-            })
-          }
-          onNavigateToEvent={(evt) =>
-            jumpToMapLocation({
-              year: evt.startYear,
-              coords: evt.coords,
-              name: evt.title,
-              period: evt.date,
-              ruler: evt.locationName,
-              story: evt.summary,
-            })
-          }
-          onOpenStoryModal={() => setShowStoriesModal(true)}
-          onSelectTradeRoute={(route) => {
-            setSelectedRoute(route);
-            setSelectedPort(null);
-            setSelectedJanapada(null);
-            setFitRouteBounds(route.coords);
-          }}
-        />
-      )}
+        {showEventsModal && (
+          <EventsExplorerModal
+            onClose={() => setShowEventsModal(false)}
+            onExploreEventOnMap={(evt) =>
+              jumpToMapLocation({
+                year: evt.startYear,
+                coords: evt.coords,
+                name: evt.title,
+                period: evt.date,
+                ruler: evt.locationName,
+                story: evt.summary,
+              })
+            }
+          />
+        )}
 
-      {showKnowledgeGraphModal && (
-        <KnowledgeGraphModal
-          onClose={() => setShowKnowledgeGraphModal(false)}
-          onNavigateToEntityOnMap={(node) =>
-            jumpToMapLocation({
-              year: node.year,
-              coords: node.coords,
-              name: node.label,
-              period: node.period,
-              ruler: "ঐতিহাসিক বাণিজ্য ও প্রশাসন কেন্দ্র",
-              story: node.description,
-            })
-          }
-        />
-      )}
-      {showPeriodComparisonModal && (
-   <PeriodComparisonModal
-     onClose={() => setShowPeriodComparisonModal(false)}
-     onJumpToPeriodYear={(year) => {
-       setTimeMachineMode(true);
-       handleYearChange(year);
-     }}
-   />
- )}
- {showAnalyticsModal && (
-   <HistoricalAnalyticsModal
-     onClose={() => setShowAnalyticsModal(false)}
-     onExecuteNLAction={(action) => {
-       if (action.actionType === "OPEN_COMPARISON") {
-         setShowPeriodComparisonModal(true);
-       } else if (action.actionType === "OPEN_GRAPH") {
-         setShowKnowledgeGraphModal(true);
-       } else if (action.actionType === "OPEN_STORY") {
-         setShowStoriesModal(true);
-       } else if (action.actionType === "FOCUS_ROUTE" && action.route) {
-         setTimeMachineMode(true);
-         if (action.year) handleYearChange(action.year);
-         setSelectedRoute(action.route);
-         setSelectedPort(null);
-         setSelectedJanapada(null);
-         setFitRouteBounds(action.route.coords);
-       } else if (action.actionType === "FOCUS_CITY" && action.city) {
-         jumpToMapLocation({
-           year: action.year || action.city.peakYear,
-           coords: action.city.coords,
-           name: action.city.name,
-           period: action.city.activePeriods,
-           ruler: `আধুনিক অবস্থান: ${action.city.modernName}`,
-           story: action.city.summary,
-         });
-       } else if (action.actionType === "FOCUS_EVENT" && action.event) {
-         jumpToMapLocation({
-           year: action.year || action.event.startYear,
-           coords: action.event.coords,
-           name: action.event.title,
-           period: action.event.date,
-           ruler: action.event.locationName,
-           story: action.event.summary,
-         });
-       } else if (action.actionType === "JUMP_YEAR" && action.year !== null) {
-         setTimeMachineMode(true);
-         handleYearChange(action.year);
-       }
-     }}
-   />
- )}
- {showLearningHubModal && (
-   <LearningAndVerificationModal
-     onClose={() => setShowLearningHubModal(false)}
-     onJumpToLocation={(loc) => jumpToMapLocation(loc)}
-     onOpenQuiz={() => setShowQuizModal(true)}
-     onOpenComparison={() => setShowPeriodComparisonModal(true)}
-   />
- )}
+        {showAiAssistantModal && (
+          <HistoricalAssistantModal
+            onClose={() => setShowAiAssistantModal(false)}
+            onNavigateToCity={(city) =>
+              jumpToMapLocation({
+                year: city.peakYear,
+                coords: city.coords,
+                name: city.name,
+                period: city.activePeriods,
+                ruler: `আধুনিক অবস্থান: ${city.modernName}`,
+                story: city.summary,
+              })
+            }
+            onNavigateToEvent={(evt) =>
+              jumpToMapLocation({
+                year: evt.startYear,
+                coords: evt.coords,
+                name: evt.title,
+                period: evt.date,
+                ruler: evt.locationName,
+                story: evt.summary,
+              })
+            }
+            onOpenStoryModal={() => setShowStoriesModal(true)}
+            onSelectTradeRoute={(route) => {
+              setSelectedRoute(route);
+              setSelectedPort(null);
+              setSelectedJanapada(null);
+              setFitRouteBounds(route.coords);
+            }}
+          />
+        )}
 
-      {showCitiesModal && (
-        <CityExplorerModal
-          onClose={() => setShowCitiesModal(false)}
-          onNavigateToCityOnMap={(city) =>
-            jumpToMapLocation({
-              year: city.peakYear,
-              coords: city.coords,
-              name: city.name,
-              period: city.activePeriods,
-              ruler: `আধুনিক অবস্থান: ${city.modernName}`,
-              story: city.summary,
-            })
-          }
-          onSelectEventFromCity={(evt) => {
-            setShowCitiesModal(false);
-            jumpToMapLocation({
-              year: evt.startYear,
-              coords: evt.coords,
-              name: evt.title,
-              period: evt.date,
-              ruler: evt.locationName,
-              story: evt.summary,
-            });
-          }}
-        />
-      )}
+        {showKnowledgeGraphModal && (
+          <KnowledgeGraphModal
+            onClose={() => setShowKnowledgeGraphModal(false)}
+            onNavigateToEntityOnMap={(node) =>
+              jumpToMapLocation({
+                year: node.year,
+                coords: node.coords,
+                name: node.label,
+                period: node.period,
+                ruler: "ঐতিহাসিক বাণিজ্য ও প্রশাসন কেন্দ্র",
+                story: node.description,
+              })
+            }
+          />
+        )}
 
-      {showStoriesModal && (
-        <StoryJourneyModal
-          onClose={() => setShowStoriesModal(false)}
-          onSyncChapterToMap={(chapter) =>
-            jumpToMapLocation({
-              year: chapter.historicalYear,
-              coords: chapter.coords,
-              name: chapter.title,
-              period: `${chapter.historicalYear}`,
-              ruler: "ইতিহাস যাত্রা অধ্যায়",
-              story: chapter.narrative,
-            })
-          }
-        />
-      )}
+        {showPeriodComparisonModal && (
+          <PeriodComparisonModal
+            onClose={() => setShowPeriodComparisonModal(false)}
+            onJumpToPeriodYear={(year) => {
+              setTimeMachineMode(true);
+              handleYearChange(year);
+            }}
+          />
+        )}
 
-      {showTradeSimModal && (
-        <TradeSimulatorModal
-          onClose={() => setShowTradeSimModal(false)}
-          onVisualizeJourneyOnMap={(sim, stop) => {
-            setTimeMachineMode(true);
-            handleYearChange(sim.year);
-            const routeCoords = sim.stops.map((st) => st.coords);
-            setTimeout(() => {
-              if (stop?.coords) {
-                setSelectedPlace({
-                  name: stop.name,
-                  year: sim.period,
-                  ruler: stop.role,
-                  coords: [...stop.coords],
-                  story: stop.note,
+        {showAnalyticsModal && (
+          <HistoricalAnalyticsModal
+            onClose={() => setShowAnalyticsModal(false)}
+            onExecuteNLAction={(action) => {
+              if (action.actionType === "OPEN_COMPARISON") {
+                setShowPeriodComparisonModal(true);
+              } else if (action.actionType === "OPEN_GRAPH") {
+                setShowKnowledgeGraphModal(true);
+              } else if (action.actionType === "OPEN_STORY") {
+                setShowStoriesModal(true);
+              } else if (action.actionType === "FOCUS_ROUTE" && action.route) {
+                setTimeMachineMode(true);
+                if (action.year) handleYearChange(action.year);
+                setSelectedRoute(action.route);
+                setSelectedPort(null);
+                setSelectedJanapada(null);
+                setFitRouteBounds(action.route.coords);
+              } else if (action.actionType === "FOCUS_CITY" && action.city) {
+                jumpToMapLocation({
+                  year: action.year || action.city.peakYear,
+                  coords: action.city.coords,
+                  name: action.city.name,
+                  period: action.city.activePeriods,
+                  ruler: `আধুনিক অবস্থান: ${action.city.modernName}`,
+                  story: action.city.summary,
                 });
-                setFocusCoords([...stop.coords]);
-              } else if (routeCoords.length >= 2) {
-                setFitRouteBounds(routeCoords);
+              } else if (action.actionType === "FOCUS_EVENT" && action.event) {
+                jumpToMapLocation({
+                  year: action.year || action.event.startYear,
+                  coords: action.event.coords,
+                  name: action.event.title,
+                  period: action.event.date,
+                  ruler: action.event.locationName,
+                  story: action.event.summary,
+                });
+              } else if (action.actionType === "JUMP_YEAR" && action.year !== null) {
+                setTimeMachineMode(true);
+                handleYearChange(action.year);
               }
-            }, 60);
-          }}
-        />
-      )}
+            }}
+          />
+        )}
 
-      {showGalleryModal && (
-        <GalleryArchiveModal
-          onClose={() => setShowGalleryModal(false)}
-          onExploreArtifactOnMap={(item) =>
-            jumpToMapLocation({
-              year: item.year,
-              coords: item.coords,
-              name: item.title,
-              period: item.period,
-              ruler: item.locationName,
-              story: item.description,
-            })
-          }
-        />
-      )}
+        {showLearningHubModal && (
+          <LearningAndVerificationModal
+            onClose={() => setShowLearningHubModal(false)}
+            onJumpToLocation={(loc) => jumpToMapLocation(loc)}
+            onOpenQuiz={() => setShowQuizModal(true)}
+            onOpenComparison={() => setShowPeriodComparisonModal(true)}
+          />
+        )}
 
-      {showQuizModal && <EnhancedQuizModal onClose={() => setShowQuizModal(false)} />}
+        {showCitiesModal && (
+          <CityExplorerModal
+            onClose={() => setShowCitiesModal(false)}
+            onNavigateToCityOnMap={(city) =>
+              jumpToMapLocation({
+                year: city.peakYear,
+                coords: city.coords,
+                name: city.name,
+                period: city.activePeriods,
+                ruler: `আধুনিক অবস্থান: ${city.modernName}`,
+                story: city.summary,
+              })
+            }
+            onSelectEventFromCity={(evt) => {
+              setShowCitiesModal(false);
+              jumpToMapLocation({
+                year: evt.startYear,
+                coords: evt.coords,
+                name: evt.title,
+                period: evt.date,
+                ruler: evt.locationName,
+                story: evt.summary,
+              });
+            }}
+          />
+        )}
 
-      {showCompareModal && (
-        <TradeComparisonModal
-          onClose={() => setShowCompareModal(false)}
-          onSelectRouteFromCompare={(route) => {
-            setSelectedRoute(route);
-            setSelectedPort(null);
-            setSelectedJanapada(null);
-            setFitRouteBounds(route.coords);
-          }}
-        />
-      )}
+        {showStoriesModal && (
+          <StoryJourneyModal
+            onClose={() => setShowStoriesModal(false)}
+            onSyncChapterToMap={(chapter) =>
+              jumpToMapLocation({
+                year: chapter.historicalYear,
+                coords: chapter.coords,
+                name: chapter.title,
+                period: `${chapter.historicalYear}`,
+                ruler: "ইতিহাস যাত্রা অধ্যায়",
+                story: chapter.narrative,
+              })
+            }
+          />
+        )}
+
+        {showTradeSimModal && (
+          <TradeSimulatorModal
+            onClose={() => setShowTradeSimModal(false)}
+            onVisualizeJourneyOnMap={(sim, stop) => {
+              setTimeMachineMode(true);
+              handleYearChange(sim.year);
+              const routeCoords = sim.stops.map((st) => st.coords);
+              setTimeout(() => {
+                if (stop?.coords) {
+                  setSelectedPlace({
+                    name: stop.name,
+                    year: sim.period,
+                    ruler: stop.role,
+                    coords: [...stop.coords],
+                    story: stop.note,
+                  });
+                  setFocusCoords([...stop.coords]);
+                } else if (routeCoords.length >= 2) {
+                  setFitRouteBounds(routeCoords);
+                }
+              }, 60);
+            }}
+          />
+        )}
+
+        {showGalleryModal && (
+          <GalleryArchiveModal
+            onClose={() => setShowGalleryModal(false)}
+            onExploreArtifactOnMap={(item) =>
+              jumpToMapLocation({
+                year: item.year,
+                coords: item.coords,
+                name: item.title,
+                period: item.period,
+                ruler: item.locationName,
+                story: item.description,
+              })
+            }
+          />
+        )}
+
+        {showQuizModal && <EnhancedQuizModal onClose={() => setShowQuizModal(false)} />}
+
+        {showCompareModal && (
+          <TradeComparisonModal
+            onClose={() => setShowCompareModal(false)}
+            onSelectRouteFromCompare={(route) => {
+              setSelectedRoute(route);
+              setSelectedPort(null);
+              setSelectedJanapada(null);
+              setFitRouteBounds(route.coords);
+            }}
+          />
+        )}
+      </Suspense>
 
       {/* স্মার্ট অ্যাড / এডিট মডাল */}
       {showModal && (
         <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.75)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 3000 }}>
-          <form onSubmit={handleSavePlace} style={{ background: "var(--surface)", border: "1px solid var(--border)", padding: "22px", borderRadius: "12px", width: "450px", maxHeight: "90vh", overflowY: "auto", display: "flex", flexDirection: "column", gap: "10px" }}>
+          <form onSubmit={handleSavePlace} style={{ background: "var(--surface)", border: "1px solid var(--border)", padding: "22px", borderRadius: "12px", width: "450px", maxWidth: "94vw", maxHeight: "90vh", overflowY: "auto", display: "flex", flexDirection: "column", gap: "10px" }}>
             <h3 style={{ margin: 0, color: "var(--accent)" }}>
               {editingDbId ? "✏️ ঐতিহাসিক স্থান এডিট করুন" : "📍 নতুন ঐতিহাসিক স্থান যোগ করুন"}
             </h3>
@@ -859,7 +895,7 @@ export default function App() {
                           ...formData,
                           lat: parseFloat(item.lat).toFixed(5),
                           lng: parseFloat(item.lon).toFixed(5),
-                          name: formData.name || item.display_name.split(",")[0]
+                          name: formData.name || item.display_name.split(",")[0],
                         });
                         setGeoResults([]);
                       }}

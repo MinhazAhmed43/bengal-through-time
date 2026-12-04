@@ -4,17 +4,18 @@ export default function Navbar({
   searchQuery,
   setSearchQuery,
   searchResults,
-  onOpenAiAssistant,
-  onOpenCities,
+  onOpenOverview,
   onOpenLearningHub,
   onOpenAnalytics,
+  onOpenPeriodComparison,
+  onOpenKnowledgeGraph,
+  onOpenAiAssistant,
+  onOpenCities,
   onOpenStories,
   onOpenTradeSim,
   onOpenGallery,
-  onOpenKnowledgeGraph,
   onSelectSearchResult,
   openAddModal,
-  onOpenPeriodComparison,
   isAncientEra,
   showJanapadas,
   setShowJanapadas,
@@ -51,6 +52,7 @@ export default function Navbar({
 
   return (
     <header
+      className="btt-navbar"
       style={{
         background: "var(--bg)",
         padding: "8px 18px",
@@ -62,8 +64,21 @@ export default function Navbar({
         zIndex: 2200,
       }}
     >
-      {/* বাম পাশে: লোগো ও টাইটেল */}
-      <div style={{ display: "flex", alignItems: "center", gap: "9px", flexShrink: 0 }}>
+      {/* বাম পাশে: লোগো ও টাইটেল (ক্লিক করলে প্ল্যাটফর্ম ওভারভিউ খুলবে) */}
+      <div
+        onClick={() => {
+          setOpenMenu(null);
+          if (onOpenOverview) onOpenOverview();
+        }}
+        title="প্ল্যাটফর্ম পরিচিতি দেখুন"
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: "9px",
+          flexShrink: 0,
+          cursor: "pointer",
+        }}
+      >
         <span style={{ fontSize: "22px" }}>🏛️</span>
         <div>
           <h1 style={{ margin: 0, fontSize: "17.5px", color: "var(--accent)", letterSpacing: "0.3px" }}>
@@ -76,9 +91,10 @@ export default function Navbar({
       </div>
 
       {/* মাঝখানে: ইউনিফায়েড গ্লোবাল সার্চ বার */}
-      <div style={{ position: "relative", flex: 1, maxWidth: "360px" }}>
+      <div className="btt-navbar-search" style={{ position: "relative", flex: 1, maxWidth: "360px" }}>
         <input
           type="text"
+          aria-label="ঐতিহাসিক স্থান, নগর বা ঘটনা খুঁজুন"
           placeholder="🔍 নগর, ঘটনা, গল্প, সাল বা শাসক খুঁজুন..."
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
@@ -119,8 +135,11 @@ export default function Navbar({
         )}
       </div>
 
-      {/* ডান পাশে: AI সহকারী + ২টি স্লিম ড্রপডাউন মেনু (এক লাইনে) */}
-      <div style={{ display: "flex", gap: "8px", alignItems: "center", flexShrink: 0, flexWrap: "nowrap" }}>
+      {/* ডান পাশে: AI সহকারী + ২টি স্লিম ড্রপডাউন মেনু */}
+      <div
+        className="btt-navbar-actions"
+        style={{ display: "flex", gap: "8px", alignItems: "center", flexShrink: 0, flexWrap: "nowrap" }}
+      >
         <button
           onClick={() => {
             setOpenMenu(null);
@@ -178,7 +197,7 @@ export default function Navbar({
                 right: 0,
                 paddingTop: "6px",
                 zIndex: 3000,
-                minWidth: "235px",
+                minWidth: "245px",
               }}
             >
               <div
@@ -191,14 +210,22 @@ export default function Navbar({
                   display: "flex",
                   flexDirection: "column",
                   gap: "2px",
+                  maxHeight: "78vh",
+                  overflowY: "auto",
                 }}
               >
                 <button
-               onClick={() => { setOpenMenu(null); onOpenKnowledgeGraph(); }}
-               style={{ ...menuItemStyle, color: "#6ee7b7" }}
-             >
-               <span>🕸️ সম্পর্ক নেটওয়ার্ক (Graph)</span>
-             </button>
+                  onClick={() => { setOpenMenu(null); if (onOpenOverview) onOpenOverview(); }}
+                  style={{ ...menuItemStyle, color: "var(--accent)" }}
+                >
+                  <span>🏠 প্ল্যাটফর্ম পরিচিতি (Overview)</span>
+                </button>
+                <button
+                  onClick={() => { setOpenMenu(null); if (onOpenKnowledgeGraph) onOpenKnowledgeGraph(); }}
+                  style={{ ...menuItemStyle, color: "#6ee7b7" }}
+                >
+                  <span>🕸️ সম্পর্ক নেটওয়ার্ক (Graph)</span>
+                </button>
                 <button
                   onClick={() => { setOpenMenu(null); onOpenStories(); }}
                   style={menuItemStyle}
@@ -242,26 +269,26 @@ export default function Navbar({
                   onClick={() => { setOpenMenu(null); onOpenCompareModal(); }}
                   style={{ ...menuItemStyle, color: "#7dd3fc" }}
                 >
-                  <span>⚖️ যুগ ও বাণিজ্য তুলনা</span>
+                  <span>⚖️ বাণিজ্য রুট তুলনা</span>
                 </button>
                 <button
-               onClick={() => { setOpenMenu(null); onOpenPeriodComparison(); }}
-               style={{ ...menuItemStyle, color: "#fbbf24" }}
-             >
-               <span>📊 ঐতিহাসিক যুগ তুলনা (AI)</span>
-             </button>
-             <button
-               onClick={() => { setOpenMenu(null); onOpenAnalytics(); }}
-               style={{ ...menuItemStyle, color: "#38bdf8" }}
-             >
-               <span>📈 ডেটা অ্যানালিটিক্স ও NL সার্চ</span>
-             </button>
-             <button
-               onClick={() => { setOpenMenu(null); onOpenLearningHub(); }}
-               style={{ ...menuItemStyle, color: "#a7f3d0" }}
-             >
-               <span>🎓 শিক্ষা পথ ও প্রমাণ যাচাই</span>
-             </button>
+                  onClick={() => { setOpenMenu(null); if (onOpenPeriodComparison) onOpenPeriodComparison(); }}
+                  style={{ ...menuItemStyle, color: "#fbbf24" }}
+                >
+                  <span>📊 ঐতিহাসিক যুগ তুলনা (AI)</span>
+                </button>
+                <button
+                  onClick={() => { setOpenMenu(null); if (onOpenAnalytics) onOpenAnalytics(); }}
+                  style={{ ...menuItemStyle, color: "#38bdf8" }}
+                >
+                  <span>📈 ডেটা অ্যানালিটিক্স ও NL সার্চ</span>
+                </button>
+                <button
+                  onClick={() => { setOpenMenu(null); if (onOpenLearningHub) onOpenLearningHub(); }}
+                  style={{ ...menuItemStyle, color: "#a7f3d0" }}
+                >
+                  <span>🎓 শিক্ষা পথ ও প্রমাণ যাচাই</span>
+                </button>
                 <button
                   onClick={() => { setOpenMenu(null); onOpenQuizModal(); }}
                   style={{ ...menuItemStyle, color: "#c4b5fd" }}

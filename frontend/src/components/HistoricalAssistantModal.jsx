@@ -1,3 +1,4 @@
+import { buildApiUrl } from "../config/apiConfig";
 import { useState, useRef, useEffect } from "react";
 import { generateGroundedHistoricalResponse } from "../utils/historicalRagEngine";
 
@@ -53,7 +54,7 @@ export default function HistoricalAssistantModal({
       let ragResult = generateGroundedHistoricalResponse(q);
 
       try {
-        const res = await fetch("http://127.0.0.1:8000/api/ai-assistant", {
+        fetch(buildApiUrl("/api/ai-assistant"),  {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ question: q, context: ragResult }),

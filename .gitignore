@@ -1,5 +1,8 @@
 node_modules/
+dist/
+.env
+.env.local
 __pycache__/
 *.pyc
-.env
-dist/
+*.db
+.DS_Store
