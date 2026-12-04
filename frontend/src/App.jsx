@@ -26,7 +26,7 @@ import { HISTORICAL_STORIES } from "./data/historicalStories";
 import icon from "leaflet/dist/images/marker-icon.png";
 import iconShadow from "leaflet/dist/images/marker-shadow.png";
 import HistoricalAssistantModal from "./components/HistoricalAssistantModal";
-
+import LearningAndVerificationModal from "./components/LearningAndVerificationModal";
 let DefaultIcon = L.icon({
   iconUrl: icon,
   shadowUrl: iconShadow,
@@ -136,6 +136,7 @@ export default function App() {
   const [showQuizModal, setShowQuizModal] = useState(false);
   const [showCompareModal, setShowCompareModal] = useState(false);
   const [showAnalyticsModal, setShowAnalyticsModal] = useState(false);
+  const [showLearningHubModal, setShowLearningHubModal] = useState(false);
 
   const [showModal, setShowModal] = useState(false);
   const [editingDbId, setEditingDbId] = useState(null);
@@ -437,6 +438,7 @@ export default function App() {
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100vh", background: "var(--bg)", color: "var(--text)", overflow: "hidden" }}>
       <Navbar
+        onOpenLearningHub={() => setShowLearningHubModal(true)}
         onOpenAnalytics={() => setShowAnalyticsModal(true)}
         onOpenPeriodComparison={() => setShowPeriodComparisonModal(true)}
         onOpenKnowledgeGraph={() => setShowKnowledgeGraphModal(true)}
@@ -702,6 +704,14 @@ export default function App() {
          handleYearChange(action.year);
        }
      }}
+   />
+ )}
+ {showLearningHubModal && (
+   <LearningAndVerificationModal
+     onClose={() => setShowLearningHubModal(false)}
+     onJumpToLocation={(loc) => jumpToMapLocation(loc)}
+     onOpenQuiz={() => setShowQuizModal(true)}
+     onOpenComparison={() => setShowPeriodComparisonModal(true)}
    />
  )}
 

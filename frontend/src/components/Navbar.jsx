@@ -6,6 +6,7 @@ export default function Navbar({
   searchResults,
   onOpenAiAssistant,
   onOpenCities,
+  onOpenLearningHub,
   onOpenAnalytics,
   onOpenStories,
   onOpenTradeSim,
@@ -254,6 +255,12 @@ export default function Navbar({
                style={{ ...menuItemStyle, color: "#38bdf8" }}
              >
                <span>📈 ডেটা অ্যানালিটিক্স ও NL সার্চ</span>
+             </button>
+             <button
+               onClick={() => { setOpenMenu(null); onOpenLearningHub(); }}
+               style={{ ...menuItemStyle, color: "#a7f3d0" }}
+             >
+               <span>🎓 শিক্ষা পথ ও প্রমাণ যাচাই</span>
              </button>
                 <button
                   onClick={() => { setOpenMenu(null); onOpenQuizModal(); }}
